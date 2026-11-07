@@ -1,0 +1,6 @@
+{
+  "name": "iFairy Quantum Narrative · IGNIS // Quantum Edu-Verse",
+  "description": "An interactive learning game in the iFairy Universe: IGNIS, a winged cyber-grimoire, guides young explorers through portals into worlds with different laws of nature (the 3-phase model: enter, translate, make it yours). Claude writes the journey; Gemini or OpenAI render illustrations and narration.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
