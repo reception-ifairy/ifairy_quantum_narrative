@@ -45,6 +45,7 @@ function publicView() {
     ...rest,
     providers: Object.fromEntries(PROVIDERS.map((p) => [p, { source: keySource(p), masked: maskKey(getKey(p)) }])),
     universeKey: { source: keySource('universe'), masked: maskKey(getKey('universe')) },
+    curriculumKey: { source: keySource('curriculum'), masked: maskKey(getKey('curriculum')) },
     passwordProtected: !!process.env.ADMIN_PASSWORD,
   };
 }
@@ -60,6 +61,7 @@ const UpdateBody = z.object({
   limits: S.limits.partial().optional(),
   artkit: S.artkit.partial().optional(),
   universe: S.universe.partial().optional(),
+  curriculum: S.curriculum.partial().optional(),
   gm: S.gm.partial().optional(),
   // A string sets the key, null removes the admin-saved key (falls back to env), absent leaves it.
   keys: z.object(Object.fromEntries(SecretId.options.map((k) => [k, z.string().nullable()])) as Record<SecretId, z.ZodNullable<z.ZodString>>).partial().optional(),

@@ -1,6 +1,6 @@
 import type { AdventureSnapshot } from '../../shared/universe';
 import type { Page } from '../../shared/types';
-import { castName } from './seeds';
+import { castName } from './canon';
 
 /**
  * The only words the game ever sends to the Universe search. A lore query is assembled from
@@ -35,9 +35,9 @@ const ARTICLE = /^(?:an?|the)\s+/i;
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const wordRe = (term: string) => new RegExp(`(?<![\\p{L}\\p{N}])${escape(term)}(?![\\p{L}\\p{N}])`, 'iu');
 
-/** Canon terms for one world: the glossary, the canon's portal vocabulary, the world's cast and its own lore terms. */
-export function whitelistFor(snap: Pick<AdventureSnapshot, 'cast' | 'loreTerms'>): string[] {
-  const own = [...snap.cast.map(castName), ...snap.loreTerms]
+/** Canon terms for one mentor: the glossary, the canon's portal vocabulary, the realm, the assistants and the lore terms. */
+export function whitelistFor(snap: Pick<AdventureSnapshot, 'cast' | 'loreTerms'> & { card?: AdventureSnapshot['card'] }): string[] {
+  const own = [...snap.cast.map(castName), ...snap.loreTerms, ...(snap.card ? [snap.card.domain.name.en, snap.card.name] : [])]
     .map((t) => t.replace(ARTICLE, '').trim())
     .filter((t) => t.length > 2);
   return [...new Set([...GLOSSARY_TERMS, ...WORLD_TERMS, ...own])];

@@ -9,8 +9,8 @@ const CONFIG_FILE = path.join(DATA_DIR, 'config.json');
 export const ProviderId = z.enum(['anthropic', 'gemini', 'openai']);
 export type ProviderId = z.infer<typeof ProviderId>;
 
-/** Every secret the server holds: the AI vendors plus the iFairy Universe lore API. */
-export const SecretId = z.enum([...ProviderId.options, 'universe']);
+/** Every secret the server holds: the AI vendors, the iFairy Universe lore API and the curriculum API. */
+export const SecretId = z.enum([...ProviderId.options, 'universe', 'curriculum']);
 export type SecretId = z.infer<typeof SecretId>;
 
 const ENV_KEYS: Record<SecretId, string> = {
@@ -18,6 +18,7 @@ const ENV_KEYS: Record<SecretId, string> = {
   gemini: 'GEMINI_API_KEY',
   openai: 'OPENAI_API_KEY',
   universe: 'UNIVERSE_API_KEY',
+  curriculum: 'CURRICULUM_API_KEY',
 };
 
 export const AppConfigSchema = z.object({
@@ -26,6 +27,7 @@ export const AppConfigSchema = z.object({
     gemini: z.string().optional(),
     openai: z.string().optional(),
     universe: z.string().optional(),
+    curriculum: z.string().optional(),
   }),
   story: z.object({
     model: z.string().min(1),
@@ -50,11 +52,15 @@ export const AppConfigSchema = z.object({
     model: z.string().min(1),
     quality: z.enum(['low', 'medium', 'high']),
   }),
-  /** iFairy Universe lore API: the second world's adventures and live canon retrieval. */
+  /** iFairy Universe lore API: the canon every journey is told in, and live canon retrieval. */
   universe: z.object({
     enabled: z.boolean(),
     url: z.string().url(),
     grant: z.string().min(1),
+  }),
+  /** curriculum.ifairy.co.uk: the units, objectives and year profiles the mentors teach from. */
+  curriculum: z.object({
+    url: z.string().url(),
   }),
   /** iFairy Game Master: dice and rules as tools, applied to stories started while it is on. */
   gm: z.object({
@@ -78,6 +84,7 @@ const DEFAULTS: AppConfig = {
   limits: { actionsPerMinute: 12, imagesPerDay: 300 },
   artkit: { model: 'gpt-image-1', quality: 'medium' },
   universe: { enabled: false, url: process.env.UNIVERSE_API_URL || 'http://127.0.0.1:8793', grant: 'if-ai' },
+  curriculum: { url: process.env.CURRICULUM_API_URL || 'https://curriculum.ifairy.co.uk' },
   gm: { enabled: false, model: '', effort: 'low', maxRounds: 4, turnBudgetMs: 75000, outputCheck: 'custom' },
 };
 

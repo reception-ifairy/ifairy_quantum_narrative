@@ -1,7 +1,8 @@
 import http from 'http';
 import type { AddressInfo } from 'net';
-import { CORE_REFS, IMAGE_LOCK_REF, PORTALS_ROOT, TINKER_REFS, VOICE_REFS } from '../server/universe/seeds';
+import { CORE_REFS, IMAGE_LOCK_REF, PORTALS_ROOT, TINKER_REFS, VOICE_REFS } from '../server/universe/canon';
 import { samplePage } from './fakeAnthropic';
+import { CURRICULUM_KEY, curriculumRoute } from './fakeCurriculum';
 
 export const LOCK_TEXT = 'SUBJECT SPECIES RULE — overrides anything below.\n\nAn iFairy is NOT a fairy.\nCHEST — REQUIRED. A shaped Aperture opens onto a luminous core.';
 
@@ -24,8 +25,9 @@ const chunk = (id: string, ref: string | null, title: string, text: string): Chu
 
 /**
  * Stand-in for the iFairy Universe lore API. REFs resolve only to the chunks below: the canon the
- * Edu-Verse is told in (narration, safety, humour, the iFairy form and lock, the portal checklist,
- * the Tinkermasters and voice guides). The Edu-Verse worlds themselves are not canon nodes.
+ * Academy is told in (narration, safety, humour, the iFairy form and lock, the portal checklist,
+ * the Tinkermasters and voice guides). The same server plays curriculum.ifairy.co.uk (see
+ * fakeCurriculum.ts), and the environment points the game at it before the config is loaded.
  */
 export async function startFakeUniverse() {
   const byRef = new Map<string, Chunk>();
@@ -53,6 +55,7 @@ export async function startFakeUniverse() {
   const searches: string[] = [];
   let down = false;
   let allowedGrants = ['if-ai', 'book-gm'];
+  let curriculumDown = false;
 
   const server = http.createServer((req, res) => {
     let raw = '';
@@ -65,6 +68,8 @@ export async function startFakeUniverse() {
       const body = raw ? JSON.parse(raw) : {};
       const url = decodeURIComponent(req.url ?? '');
       requests.push({ url, auth: String(req.headers.authorization ?? ''), body });
+      const cur = curriculumRoute(url, String(req.headers.authorization ?? ''), curriculumDown);
+      if (cur) return send(cur.status, cur.body);
       if (down) return send(503, { ok: false, error: 'Down for maintenance.' });
       if (req.headers.authorization !== `Bearer ${UNIVERSE_KEY}`) return send(401, { ok: false, error: 'Unauthorized.' });
       if (PII.some((re) => re.test(url) || re.test(raw))) return send(400, { ok: false, error: 'Personal data is not accepted.' });
@@ -82,17 +87,21 @@ export async function startFakeUniverse() {
     });
   });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  process.env.CURRICULUM_API_URL = url;
+  process.env.CURRICULUM_API_KEY = CURRICULUM_KEY;
   return {
-    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    url,
     requests,
     searches,
     /** Replace what a REF resolves to (canon edit, or a fallback match landing on the wrong node). */
     setRef: (ref: string, over: Partial<Chunk>) => byRef.set(ref, { ...byRef.get(ref)!, ...over }),
     setDown: (v: boolean) => (down = v),
+    setCurriculumDown: (v: boolean) => (curriculumDown = v),
     setAllowedGrants: (g: string[]) => (allowedGrants = g),
     close: () => new Promise<void>((r) => server.close(() => r())),
   };
 }
 
-/** An Edu-Verse page as IGNIS would return it (the same as the fake Anthropic's default page). */
+/** An Academy page as a mentor would return it (the same as the fake Anthropic's default page). */
 export const ifairyPage = samplePage;

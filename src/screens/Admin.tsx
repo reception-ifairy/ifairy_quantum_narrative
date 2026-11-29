@@ -180,7 +180,7 @@ export function Admin() {
           <p className="text-sm text-muted mt-1 mb-5">{authError}</p>
           <input name="pw" type="password" placeholder="Admin password" className="field" autoFocus />
           <Button variant="primary" className="w-full mt-3">Unlock</Button>
-          <a href="#/" className="block text-center text-sm text-faint hover:text-ink mt-4">Back to the worlds</a>
+          <a href="#/" className="block text-center text-sm text-faint hover:text-ink mt-4">Back to the Academy</a>
         </form>
       </div>
     );
@@ -227,7 +227,7 @@ export function Admin() {
           <span className="font-serif font-semibold">Sysadmin</span>
           <div className="ml-auto flex items-center gap-2">
             <SnowToggle />
-            <a href="#/" className="inline-flex items-center gap-2 text-sm font-semibold text-muted hover:text-gold"><ArrowLeft size={16} /> Back to the worlds</a>
+            <a href="#/" className="inline-flex items-center gap-2 text-sm font-semibold text-muted hover:text-gold"><ArrowLeft size={16} /> Back to the Academy</a>
           </div>
         </div>
       </header>
@@ -236,7 +236,7 @@ export function Admin() {
 
       <div className="mx-auto max-w-6xl px-4 sm:px-6 pt-8">
         <h1 className="toon-title text-4xl sm:text-5xl text-ink">Console</h1>
-        <p className="text-muted mt-3">Wire up the models behind IGNIS. Claude writes the story; Gemini or OpenAI paint and speak.</p>
+        <p className="text-muted mt-3">Wire up the models behind the Academy. Claude writes every mentor's journey; Gemini or OpenAI paint and speak.</p>
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-6">
           {overview.map((o) => (
@@ -400,7 +400,7 @@ export function Admin() {
               </div>
             </Section>
 
-            <Section id="artkit" title="Art kit" desc="Claude art-directs the whole cyber-magic look, OpenAI paints it: backdrop, IGNIS, tale covers, choice icons, ending badges, logo and share card.">
+            <Section id="artkit" title="Art kit" desc="Claude art-directs the whole cyber-magic look, OpenAI paints it: backdrop, IGNIS, mentor portraits and realm covers, choice icons, ending badges, logo and share card.">
               <ArtKitPanel
                 client={client}
                 settings={cfg.artkit}
@@ -410,7 +410,7 @@ export function Admin() {
               />
             </Section>
 
-            <Section id="universe" title="iFairy Universe" desc="The Quantum Edu-Verse is told in the iFairy canon: Sync freezes every world together with the canon rules, the iFairies and the visual lock, and live lore comes from the lore API. Journeys pin the world they start with, so syncing never changes a running journey.">
+            <Section id="universe" title="iFairy Universe & curriculum" desc="The Academy is told in the iFairy canon and taught from curriculum.ifairy.co.uk: Sync freezes every mentor card together with their Year 1–6 units, the year profiles, the canon rules, the iFairies and the visual lock. Journeys pin the mentor they start with, so syncing never changes a running journey.">
               <UniversePanel
                 client={client}
                 settings={cfg.universe}

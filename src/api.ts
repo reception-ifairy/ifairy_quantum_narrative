@@ -26,8 +26,8 @@ export const api = {
   config: () => call<PublicConfig>('GET', '/api/config'),
   worlds: () => call<WorldInfo[]>('GET', '/api/worlds'),
   adventures: () => call<AdventureCard[]>('GET', '/api/adventures'),
-  startAdventure: (adventureId: string, lang: string, heroName: string, strongest?: string) =>
-    call<PublicStory>('POST', '/api/story', { world: 'ifairy', adventureId, lang, heroName, strongest }),
+  startAdventure: (adventureId: string, lang: string, heroName: string, strongest: string | undefined, journey: { year: string; unitId?: string; mode: 'quest' | 'homework' }) =>
+    call<PublicStory>('POST', '/api/story', { world: 'ifairy', adventureId, lang, heroName, strongest, ...journey }),
   story: (id: string) => call<PublicStory>('GET', `/api/story/${id}`),
   act: (id: string, body: { pageId: string; choiceId?: string; custom?: string; image?: { mime: string; data: string } }) =>
     call<{ page: Page; story: PublicStory }>('POST', `/api/story/${id}/act`, body),
@@ -57,7 +57,9 @@ export const adminApi = (password: string) => {
       status: () => call<any>('GET', '/api/admin/universe/status', undefined, h),
       test: (target: { url?: string; key?: string; grant?: string }) => call<any>('POST', '/api/admin/universe/test', target, h),
       sync: () => call<any>('POST', '/api/admin/universe/sync', {}, h),
-      prompt: (id: string, lang: string) => call<{ prompt: string; version: string; status: string }>('GET', `/api/admin/universe/adventures/${id}/prompt?lang=${lang}`, undefined, h),
+      testCurriculum: (target: { url?: string; key?: string }) => call<any>('POST', '/api/admin/universe/curriculum/test', target, h),
+      prompt: (id: string, lang: string, year = 'Y3', mode = 'quest') =>
+        call<{ prompt: string; version: string; unit: string | null }>('GET', `/api/admin/universe/adventures/${id}/prompt?lang=${lang}&year=${year}&mode=${mode}`, undefined, h),
     },
   };
 };
@@ -70,15 +72,18 @@ export interface SavedRun {
   updatedAt: number;
   pages: number;
   ending: string | null;
-  /** Runs carry their own card, since the world list depends on the last sync. */
+  /** Runs carry their own card, since the mentor list depends on the last sync. */
   world?: World;
   kind?: AdventureKind;
   title?: Record<string, string>;
   emoji?: string;
   hue?: number;
+  /** The unit and year the journey teaches. */
+  unit?: string;
+  year?: string;
 }
 const RUNS_KEY = 'ignis.runs';
-/** Only Edu-Verse runs: journeys from the retired worlds are archived on the server, so they are forgotten here. */
+/** Only Academy runs: journeys from the retired worlds are archived on the server, so they are forgotten here. */
 export function loadRuns(): SavedRun[] {
   try {
     const runs: SavedRun[] = JSON.parse(localStorage.getItem(RUNS_KEY) || '[]');
@@ -99,6 +104,7 @@ export function rememberRun(story: PublicStory) {
       pages: Object.keys(story.pages).length,
       ending: current?.ending?.title ?? null,
       ...(story.adventure ? { world: story.world, kind: story.adventure.kind, title: story.adventure.title, emoji: story.adventure.emoji, hue: story.adventure.hue } : {}),
+      ...(story.unit ? { unit: story.unit.title, year: story.unit.year } : {}),
     });
     localStorage.setItem(RUNS_KEY, JSON.stringify(runs.slice(0, 20)));
   } catch {

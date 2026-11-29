@@ -39,7 +39,7 @@ export function getCatalogue(): Catalogue | null {
   return catalogue;
 }
 
-/** The current snapshot of an Edu-Verse world. A catalogue synced before the Edu-Verse holds none. */
+/** The current snapshot of a mentor. Snapshots of retired worlds are never served. */
 export function getSnapshot(id: string): AdventureSnapshot | null {
   const snap = readSnapshot(id);
   return snap && isEduverse(snap) ? snap : null;
@@ -59,7 +59,7 @@ function readSnapshot(id: string): AdventureSnapshot | null {
   }
 }
 
-/** Cards in catalogue order: the Seven Worlds by stage, then the labs, then the Homework Portal. */
+/** Mentor cards in catalogue order (the subject dictionary order set at sync). */
 export function listCards(): AdventureCard[] {
   return Object.keys(getCatalogue()?.adventures ?? {})
     .map(getSnapshot)

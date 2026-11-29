@@ -7,10 +7,10 @@ import type { CanonPassage } from '../shared/universe';
 import { samplePage } from './fakeAnthropic';
 
 const out = (over: Record<string, unknown> = {}) => samplePage(over) as unknown as IfairyPageOutput;
-const PASSAGES: CanonPassage[] = [{ handle: 'C1', ref: 'EDUVERSE:world-bleepworld', title: 'Quantum Edu-Verse: BleepWorld', text: 'Dominant law: chaos.' }];
+const PASSAGES: CanonPassage[] = [{ handle: 'C1', ref: 'ACADEMY:sir-kelvin-rachmus', title: 'iFairy Academy: Sir Kelvin Rachmus', text: 'Realm: Geometria.' }];
 
 function chain(n: number): Story {
-  const story: Story = { id: 'story-1234', world: 'ifairy', taleId: 'world-bleepworld', lang: 'en', heroName: 'Nova', timeline: 'A-1', rootPageId: '', currentPageId: '', pages: {}, createdAt: 0, updatedAt: 0, maxDepth: 12 };
+  const story: Story = { id: 'story-1234', world: 'ifairy', taleId: 'sir-kelvin-rachmus', lang: 'en', heroName: 'Nova', timeline: 'A-1', rootPageId: '', currentPageId: '', pages: {}, createdAt: 0, updatedAt: 0, maxDepth: 12 };
   let parent: Page | null = null;
   for (let i = 0; i < n; i++) {
     const p = toIfairyPage(parent, i ? { kind: 'logos', label: `move ${i}` } : { kind: 'boot', label: '' }, out({ story_summary: `summary ${i}` }), PASSAGES);
@@ -30,7 +30,7 @@ describe('pick', () => {
 });
 
 describe('toIfairyPage', () => {
-  it('starts from the Edu-Verse meters and clamps each delta to ±25', () => {
+  it('starts from the Academy meters and clamps each delta to ±25', () => {
     const p = toIfairyPage(null, { kind: 'boot', label: '' }, out({ stat_changes: { harmony: -99, dissonance: 99, etherium: 99 } }), PASSAGES);
     expect(p.stats).toEqual({ chaos: 25, karma: -25, mana: 85 });
     expect(p.canon).toBe(100);
@@ -72,7 +72,7 @@ describe('toIfairyPage', () => {
 
   it('cites only handles it was given', () => {
     const p = toIfairyPage(null, { kind: 'boot', label: '' }, out({ lore_refs: ['[C1]', 'X9'] }), PASSAGES);
-    expect(p.lore!.map((l) => l.ref)).toEqual(['EDUVERSE:world-bleepworld']);
+    expect(p.lore!.map((l) => l.ref)).toEqual(['ACADEMY:sir-kelvin-rachmus']);
   });
 });
 
@@ -94,7 +94,7 @@ describe('ifairyMessages', () => {
     const last = msgs.at(-1)!.content as any[];
     expect(last.at(-1).text).toContain('THE YOUNG EXPLORER CHOSE [logos]: Sort the humming things');
     expect(last.at(-1).text).toContain('depth 3/12');
-    // Earlier pages replay their phase and Field Guide note, so IGNIS never repeats a note.
+    // Earlier pages replay their phase and Field Guide note, so the mentor never repeats a note.
     expect(JSON.parse(msgs[1].content as string)).toMatchObject({ phase: 'entry', field_note: null });
   });
 

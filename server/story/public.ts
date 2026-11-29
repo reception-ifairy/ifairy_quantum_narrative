@@ -1,4 +1,4 @@
-import { cardOf } from '../../shared/universe';
+import { cardOf, courseOf, type AdventureSnapshot } from '../../shared/universe';
 import type { PublicStory, Story } from '../../shared/types';
 import type { GmEvent, GmState } from '../../shared/gm';
 
@@ -23,10 +23,21 @@ function visibleEvent(e: GmEvent): GmEvent | null {
  * What the browser gets: the pinned adventure (canon text, prompt material) is reduced to its card,
  * the dice seed is removed, and facts only the Game Master may know are left out.
  */
+/** The unit the journey teaches and the next one on the course, for the reader's header and ending. */
+function unitInfo(snap: AdventureSnapshot, unitId?: string): PublicStory['unit'] {
+  if (!snap.curriculum) return undefined;
+  const course = courseOf(snap);
+  const i = course.findIndex((u) => u.unitId === unitId);
+  if (i < 0) return undefined;
+  const next = course[i + 1];
+  return { title: course[i].title, year: course[i].year, next: next ? { unitId: next.unitId, title: next.title, year: next.year } : null };
+}
+
 export function publicStory(story: Story): PublicStory {
   if (!story.adventure) return story;
   const { adventure, gmSecret: _secret, gmStart: _start, ...rest } = story;
-  if (!story.gm) return { ...rest, adventure: cardOf(adventure) };
+  const unit = unitInfo(adventure, story.unitId);
+  if (!story.gm) return { ...rest, adventure: cardOf(adventure), ...(unit ? { unit } : {}) };
   const pages = Object.fromEntries(Object.entries(story.pages).map(([id, p]) => [id, p.gm ? {
     ...p,
     gm: {
@@ -35,5 +46,5 @@ export function publicStory(story: Story): PublicStory {
       state: visibleState(p.gm.state),
     },
   } : p]));
-  return { ...rest, pages, adventure: cardOf(adventure) };
+  return { ...rest, pages, adventure: cardOf(adventure), ...(unit ? { unit } : {}) };
 }

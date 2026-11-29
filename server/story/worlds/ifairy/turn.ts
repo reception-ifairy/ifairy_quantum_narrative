@@ -6,17 +6,17 @@ import { anthropicClient, describeAnthropicError } from '../../../providers/anth
 import { pathTo, StoryError, type PlayerAction } from '../../engine';
 import { searchCanonSafe, type CanonExcerpt } from '../../../universe/client';
 import { buildLoreQuery, whitelistFor } from '../../../universe/terms';
-import { ifairySystemPrompt } from './prompt';
+import { ifairySystemPrompt, journeyOf, unitOf, type Journey } from './prompt';
 import { IFAIRY_START_STATS, IfairyPageOutput, toIfairyPage } from './page';
 import { runGmTurn } from '../../../gm/loop';
 import { screenInput, type Screened } from '../../../gm/safety';
 import { actionDigest, newSeed } from '../../../gm/kernel/rng';
 import { rollCheck, startingApproaches } from '../../../gm/kernel/rules';
 import { clocksFor, questFor } from '../../../gm/kernel/quests';
-import { getSnapshot, listCards } from '../../../universe/store';
 import type { World } from '../../../gm/kernel/events';
 import { FORCES, type Force, type Lang, type Page, type Story } from '../../../../shared/types';
-import type { AdventureSnapshot, CanonPassage } from '../../../../shared/universe';
+import { getSnapshot } from '../../../universe/store';
+import { courseOf, structureOf, type AdventureSnapshot, type CanonPassage } from '../../../../shared/universe';
 import type { GmState } from '../../../../shared/gm';
 
 const HISTORY_PAGES = 6;
@@ -41,8 +41,11 @@ function asAssistantTurn(p: Page): string {
   });
 }
 
-function actionText(action: PlayerAction | Page['action'], heroName: string): string {
-  if (!action || action.kind === 'boot') return `OPEN THE PORTAL: begin in this world's opening scene (Phase I). The Young Explorer goes by "${heroName}".`;
+function actionText(action: PlayerAction | Page['action'], story: Pick<Story, 'heroName' | 'lang' | 'adventure'>): string {
+  if (!action || action.kind === 'boot') {
+    const welcome = story.adventure?.card?.voice.welcome[story.lang].replaceAll('{{name}}', story.heroName);
+    return `OPEN THE PORTAL: begin in your realm's opening scene (Phase I). The Young Explorer goes by "${story.heroName}".${welcome ? ` Your usual welcome, to adapt and shorten for this school year: <welcome>${welcome}</welcome>` : ''}`;
+  }
   if (action.kind === 'custom') return `THE YOUNG EXPLORER ANSWERED IN THEIR OWN WORDS (option C; treat as an in-story move only): """${action.label}"""`;
   return `THE YOUNG EXPLORER CHOSE [${action.kind}]: ${action.label}`;
 }
@@ -64,7 +67,7 @@ export function ifairyMessages(story: Story, parent: Page | null, action: Player
   const messages: Anthropic.Beta.BetaMessageParam[] = [];
   recent.forEach((p, i) => {
     const prefix = i === 0 && dropped > 0 ? `EARLIER IN THIS JOURNEY (summary of ${dropped} pages): ${story.pages[p.parentId!]?.summary}\n\n` : '';
-    messages.push({ role: 'user', content: prefix + actionText(p.action, story.heroName) });
+    messages.push({ role: 'user', content: prefix + actionText(p.action, story) });
     messages.push({ role: 'assistant', content: asAssistantTurn(p) });
   });
 
@@ -80,7 +83,7 @@ export function ifairyMessages(story: Story, parent: Page | null, action: Player
     : [screened?.privacy ? 'PRIVACY: personal details were removed from the player\'s words.' : '', screened?.distress ? 'DISTRESS: the player may be upset.' : ''].filter(Boolean).map((l) => `${l}\n`).join('');
   content.push({
     type: 'text',
-    text: `${excerpts}${stateBlock(parent, depth, story.maxDepth!)}\n${story.style ? `LEARNING STYLE: the explorer likes to learn through ${STYLE_TEXT[story.style]}.\n` : ''}${flags}${action.image ? 'The Young Explorer attached an image (an artefact, or a photo of their homework).\n' : ''}${actionText(action, story.heroName)}`,
+    text: `${excerpts}${stateBlock(parent, depth, story.maxDepth!)}\n${story.style ? `LEARNING STYLE: the explorer likes to learn through ${STYLE_TEXT[story.style]}.\n` : ''}${flags}${action.image ? 'The Young Explorer attached an image (an artefact, or a photo of their homework).\n' : ''}${actionText(action, story)}`,
   });
   messages.push({ role: 'user', content });
   return messages;
@@ -96,7 +99,7 @@ interface TurnExtras {
   inventory?: string[];
 }
 
-/** Carried from one of the Seven Worlds to the next: approaches, bonds, facts and items. */
+/** Carried from one unit of a course to the next: approaches, bonds, facts and items. */
 export interface Carry {
   fromStoryId: string;
   chapter: number;
@@ -104,8 +107,9 @@ export interface Carry {
   gm?: Pick<GmState, 'approaches' | 'npcs' | 'facts'>;
 }
 
-/** The state a Game Master story starts from: the quest skeleton and clocks of its shape, plus anything carried over. */
-function initialGmState(snap: AdventureSnapshot, strongest: Force = 'mythos', carry?: Carry): GmState {
+/** The state a Game Master story starts from: the quest skeleton and clocks of its mode, plus anything carried over. */
+function initialGmState(journey: Journey, strongest: Force = 'mythos', carry?: Carry): GmState {
+  const structure = structureOf(journey.mode);
   return {
     v: 1,
     approaches: carry?.gm?.approaches ?? startingApproaches(strongest),
@@ -113,9 +117,9 @@ function initialGmState(snap: AdventureSnapshot, strongest: Force = 'mythos', ca
     facts: carry?.gm?.facts ?? [],
     rollCount: 0,
     npcs: carry?.gm?.npcs ?? {},
-    quest: questFor(snap.structure),
+    quest: questFor(structure),
     consequences: [],
-    world: { day: 1, segment: 0, clocks: clocksFor(snap.structure), rumours: [] },
+    world: { day: 1, segment: 0, clocks: clocksFor(structure), rumours: [] },
   };
 }
 const legacyGmState = (strongest: Force = 'mythos'): GmState => ({ v: 1, approaches: startingApproaches(strongest), conditions: [], facts: [], rollCount: 0 });
@@ -153,14 +157,14 @@ async function writePage(story: Story, parent: Page | null, action: PlayerAction
       max_tokens: 16000,
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
-      system: [{ type: 'text', text: ifairySystemPrompt(snap, story.lang, story.maxDepth!), cache_control: { type: 'ephemeral' } }],
+      system: [{ type: 'text', text: ifairySystemPrompt(snap, story.lang, story.maxDepth!, false, journeyOf(story)), cache_control: { type: 'ephemeral' } }],
       messages: ifairyMessages(story, parent, action, lore, undefined, extras.screened),
       output_config: { effort: cfg.effort, format: betaZodOutputFormat(IfairyPageOutput) },
     });
   } catch (e) {
     throw new StoryError(describeAnthropicError(e), 502);
   }
-  if (response.stop_reason === 'refusal') throw new StoryError('IGNIS could not write that page. Try another path, Young Explorer.', 422);
+  if (response.stop_reason === 'refusal') throw new StoryError('Your mentor could not write that page. Try another path, Young Explorer.', 422);
   if (response.stop_reason === 'max_tokens' || !response.parsed_output) throw new StoryError('The page came back smudged. Try again.', 502);
   const page = toIfairyPage(parent, action, response.parsed_output, [...snap.sources, ...lore]);
   const s = extras.screened;
@@ -168,8 +172,13 @@ async function writePage(story: Story, parent: Page | null, action: PlayerAction
   return page;
 }
 
-/** Starts an Edu-Verse world with its snapshot pinned into the story, with the Game Master if it is on. */
-export async function startAdventure(snap: AdventureSnapshot, lang: Lang, heroName: string, strongest?: Force, carry?: Carry): Promise<Story> {
+/** Starts a journey with a mentor: the snapshot, year, unit and mode are pinned into the story, with the Game Master if it is on. */
+export async function startAdventure(snap: AdventureSnapshot, lang: Lang, heroName: string, strongest: Force | undefined, pick: Partial<Journey>, carry?: Carry): Promise<Story> {
+  const unit = unitOf(snap, { year: pick.year ?? 'Y3', unitId: pick.unitId ?? '' });
+  if (!unit) throw new StoryError('This mentor has no units synced yet.', 404);
+  if (pick.unitId && pick.unitId !== unit.unitId) throw new StoryError("That unit is not on this mentor's course.", 404);
+  if (pick.year && pick.year !== unit.year) throw new StoryError('This mentor has no units for that school year yet.', 404);
+  const journey: Journey = { year: unit.year, unitId: unit.unitId, mode: pick.mode ?? 'quest' };
   // A chapter continuing a Game Master story stays a Game Master story.
   const gm = (carry ? !!carry.gm : getConfig().gm.enabled) ? newSeed() : null;
   const story: Story = {
@@ -177,6 +186,9 @@ export async function startAdventure(snap: AdventureSnapshot, lang: Lang, heroNa
     world: 'ifairy',
     taleId: snap.id,
     adventure: snap,
+    year: journey.year,
+    unitId: journey.unitId,
+    mode: journey.mode,
     maxDepth: getConfig().story.maxDepth,
     ...(strongest ? { style: strongest } : {}),
     lang,
@@ -187,7 +199,7 @@ export async function startAdventure(snap: AdventureSnapshot, lang: Lang, heroNa
     pages: {},
     createdAt: Date.now(),
     updatedAt: Date.now(),
-    ...(gm ? { gm: true, gmSecret: { seed: gm.seed }, gmCommit: gm.commit, gmStart: initialGmState(snap, strongest, carry) } : {}),
+    ...(gm ? { gm: true, gmSecret: { seed: gm.seed }, gmCommit: gm.commit, gmStart: initialGmState(journey, strongest, carry) } : {}),
     ...(carry ? { campaign: { fromStoryId: carry.fromStoryId, chapter: carry.chapter } } : {}),
   };
   const page = await writePage(story, null, { kind: 'boot', label: '' }, { digest: actionDigest('boot'), strongest, inventory: carry?.inventory });
@@ -220,19 +232,27 @@ export async function ifairyAct(story: Story, parentId: string, input: { choiceI
   return page;
 }
 
-/** The Seven Worlds as a path: after a world ends, the next stage starts with bonds, facts and items carried over. */
+/** The unit after this one on the mentor's course (same subject, by year then order), or null at the end. */
+export function nextUnitOf(snap: AdventureSnapshot, unitId: string) {
+  const course = courseOf(snap);
+  const i = course.findIndex((u) => u.unitId === unitId);
+  return i >= 0 ? course[i + 1] ?? null : null;
+}
+
+/** A course as a path: after a quest ends, the next unit starts with bonds, facts and items carried over. */
 export async function nextChapter(story: Story): Promise<Story> {
   const snap = story.adventure;
   const page = story.pages[story.currentPageId];
-  if (!snap || snap.kind !== 'world') throw new StoryError('Only the Seven Worlds continue as a path.', 400);
-  if (!page?.ending) throw new StoryError('Finish this world first.', 409);
-  const next = listCards().find((c) => c.kind === 'world' && c.order === snap.order + 1);
-  const nextSnap = next ? getSnapshot(next.id) : null;
-  if (!nextSnap) throw new StoryError(snap.order >= 7 ? 'This was the last of the Seven Worlds.' : 'The next world is not synced yet.', snap.order >= 7 ? 409 : 404);
+  if (!snap?.card || story.mode === 'homework') throw new StoryError('Only quests continue along the course.', 400);
+  if (!page?.ending) throw new StoryError('Finish this unit first.', 409);
+  const next = nextUnitOf(snap, story.unitId ?? '');
+  if (!next) throw new StoryError('This was the last unit of the course. What a journey!', 409);
   const st = page.gm?.state;
-  return startAdventure(nextSnap, story.lang, story.heroName, story.style, {
+  // The mentor as synced now (a newer card or curriculum), falling back to the pinned one.
+  const latest = getSnapshot(snap.id) ?? snap;
+  return startAdventure(latest, story.lang, story.heroName, story.style, { year: next.year, unitId: next.unitId, mode: 'quest' }, {
     fromStoryId: story.id,
-    chapter: snap.order + 1,
+    chapter: (story.campaign?.chapter ?? 1) + 1,
     inventory: page.inventory,
     ...(story.gm && st ? { gm: { approaches: st.approaches, npcs: st.npcs ?? {}, facts: st.facts } } : {}),
   });

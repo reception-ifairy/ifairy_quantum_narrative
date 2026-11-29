@@ -1,8 +1,64 @@
 # Historia zmian
 
-Wszystkie zmiany od pierwotnej aplikacji z Google AI Studio do obecnej gry **IGNIS // iFairy Quantum Edu-Verse** (do 5.1.0: **IGNIS // OS: Grimm Protocol**).
+Wszystkie zmiany od pierwotnej aplikacji z Google AI Studio do obecnej gry **IGNIS // iFairy Academy** (6.x: **IGNIS // iFairy Quantum Edu-Verse**, do 5.1.0: **IGNIS // OS: Grimm Protocol**).
 
 Od 6.0.0 projekt żyje w osobnym repo `ifairy_quantum_narrative`, wydzielonym z [reception-ifairy/book](https://github.com/reception-ifairy/book) (commit `e9f65e3`). Wpisy poniżej 6.0.0 opisują historię w `book`; ich kod jest tylko tam.
+
+---
+
+## 7.0.0 · Akademia iFairy: mentorzy z kart i curriculum
+
+Grę prowadzą teraz mentorzy z kart postaci, a materiał nauki przychodzi z curriculum.ifairy.co.uk. IGNIS zostaje gospodarzem strony głównej. Szczegóły formatu i kuźni kart: [docs/KARTY.md](docs/KARTY.md).
+
+**Karty mentorów**
+- **Format:** nowy Mentor Card v2 (`shared/cards.ts`, zod) z walidacją kanonu: iFairy to „they”, bez bogów, siły nie są postaciami.
+- **Zestaw:** 12 kart w `content/cards/`:
+  - Rachmus i Verbatim zdestylowani z kart legacy;
+  - 10 nowych mentorów z imionami Tinkermasterów z legacy `curricula.json`;
+  - Kinetika (WF) jest nową postacią.
+- **Narzędzia:** `npm run cards:check` (też w CI i w `check`) oraz `npm run cards:forge` (Claude pisze szkic karty z jednostek curriculum).
+- **Pliki legacy:** oryginalne, uszkodzone pliki są w `content/legacy/`. `server/cards/legacy.ts` naprawia przecinki na końcu i nadmiarowe lub brakujące klamry, rozcina sklejone fragmenty i odzyskuje 27 modułów curriculum.
+
+**Curriculum**
+- **Klient:** `server/curriculum/client.ts` (klucz konsumenta, `CURRICULUM_API_KEY` / `CURRICULUM_API_URL` albo panel).
+- **Sync zamraża dla każdego mentora:**
+  - jednostki Y1–Y6 (z celami DfE);
+  - profile lat (długość zdań, liczba nowych terminów, pochwały, słowa zakazane en/pl);
+  - kanon iFairy.
+- **Błędy curriculum:** przy błędzie mentor zachowuje poprzedni snapshot (fail-closed).
+
+**Podróż: mentor × rok × jednostka × tryb**
+- **Pola i API:** `Story.year` · `unitId` · `mode` (`quest` albo `homework`); `POST /api/story` przyjmuje `year`, `unitId` i `mode`.
+- **Prompt:** prompt mentora (`prompt.ts`) składa się z:
+  - persony z karty;
+  - modelu 3 faz na jednostce (faza I to prawo krainy, faza II to prawdziwe cele, faza III to personalizacja);
+  - bloku roku z profilu (długość narracji wg poziomu);
+  - asystentów jako NPC.
+  Powitanie z karty otwiera podróż.
+- **Lint stron:** łapie słowa zakazane dla roku i daje jedną rundę naprawy w GM.
+- **Ścieżka kursu:** `next-chapter` prowadzi do następnej jednostki kursu (Y2 → Y3 przechodzi płynnie), z przeniesionymi więziami, faktami i przedmiotami.
+- **Game Master:** asystenci są zawsze na liście NPC.
+- **Ilustracje:** mentor i asystenci dostają blokadę wizualną R6, a wygląd mentora z karty idzie do promptu ilustracji.
+
+**Wycofane:** 14 światów IGNISa (Siedem Światów, laby, Portal Zadań; ten ostatni jest teraz trybem „Homework help” każdego mentora). Historie z tych światów zwracają 410. `server/universe/seeds.ts` → `canon.ts` (zostały tylko referencje kanonu).
+
+**Frontend**
+- **Strona główna:** siatka mentorów i arkusz „rok → jednostka → tryb”.
+- **Czytnik:** mentor jest narratorem (portret z art kitu albo medalion), a nagłówek pokazuje rok i jednostkę. Zamiast „Continue to Stage” jest „Next unit: …”.
+- **Panel:** sekcja Curriculum (adres, klucz, Test), lista kart z błędami i podgląd promptu dla roku i trybu.
+
+**Art Kit:** sloty `portrait-<id>` i `cover-<id>` budowane z kart (`server/artkit/slots.ts`) zamiast 14 okładek światów.
+
+**Testy:** 90 (było 82), m.in.:
+- sztuczne API curriculum;
+- parser legacy na prawdziwych uszkodzonych plikach;
+- walidacja kanonu kart;
+- snapshot mentora;
+- start z rokiem i jednostką;
+- kurs jako ścieżka;
+- słowa zakazane.
+
+Ewaluacje GM przepisane na mentorów.
 
 ---
 

@@ -3,7 +3,8 @@ import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { getConfig, getKey } from '../config';
 import { anthropicClient, describeAnthropicError } from '../providers/anthropic';
 import { StoryError } from '../story/engine';
-import { ART_SLOTS, type ArtPlan, type ArtSlot } from '../../shared/artkit';
+import type { ArtPlan, ArtSlot } from '../../shared/artkit';
+import { allSlots } from './slots';
 
 const PlanSchema = z.object({
   style_name: z.string(),
@@ -17,7 +18,7 @@ const PlanSchema = z.object({
   assets: z.array(z.object({ slot: z.string(), prompt: z.string(), alt: z.string() })),
 });
 
-const SYSTEM = `You are the art director of "IGNIS // iFairy Quantum Edu-Verse", an interactive learning web game for children and young teens. IGNIS, a warm and funny winged cyber-grimoire, opens portals into worlds where the laws of nature are different (time in loops, words with weight, visible probability waves, fractal landscapes, feelings that steer gravity) and helps the explorer translate what they discover into real science. The tone is joyful, curious and kind, never scary.
+const SYSTEM = `You are the art director of "iFairy Academy", an interactive learning web game for children of UK Years 1 to 6. IGNIS, a warm and funny winged cyber-grimoire, hosts the Academy's entrance hall and opens portals to the mentors: iFairy teachers, one per school subject, each with a realm where the subject's ideas work as cybermagic (geometry that turns solid when explained, sentences that become bridges, maps that redraw the land). The tone is joyful, curious and kind, never scary.
 
 The visual identity is "cyber-magic in a cozy workshop", taken from the reference cartoons the owner loves: a modern animated-series look with bold clean dark ink outlines, flat cel shading with soft gradients, warm wooden workshop interiors at night, a stone fireplace, fairy-light garlands, snow outside, gingerbread and candy canes, and slapstick energy (impact stars, dizzy spirals, motion lines). Magic is technological and a little quantum: shimmering portals, probability waves, glowing runes on gadgets, little robots with pixel-screen faces and wings.
 
@@ -36,6 +37,7 @@ Your job: write the style bible and one image prompt per asset slot. The prompts
 - Transparent slots: one isolated subject, no background scenery, no ground shadow, generous padding.
 - No text or letters in any image except where a brief explicitly asks for words.
 - Keep characters consistent across slots; describe IGNIS the same way whenever it appears.
+- The mentors are iFairies, as the canon draws them: an iridescent alloy body, an energy core glowing through an aperture in the chest, wings of luminous circuitry and symbols, a mask-like visor face whose eyes speak in light. Genderless: never folklore fairies with wands and petals, never gendered features. Each mentor's portrait brief gives their own form, palette and signature: keep it exactly.
 - alt: a short, plain description of the final image for screen readers.
 Return every slot exactly once, using the slot ids given.`;
 
@@ -59,7 +61,7 @@ export async function planArtKit(notes: string): Promise<{ plan: ArtPlan; model:
       messages: [
         {
           role: 'user',
-          content: `Asset slots:\n${ART_SLOTS.map(describeSlot).join('\n')}\n\n${notes.trim() ? `Notes from the owner:\n${notes.trim()}` : 'No extra notes from the owner.'}`,
+          content: `Asset slots:\n${allSlots().map(describeSlot).join('\n')}\n\n${notes.trim() ? `Notes from the owner:\n${notes.trim()}` : 'No extra notes from the owner.'}`,
         },
       ],
       output_config: { effort: 'high', format: betaZodOutputFormat(PlanSchema) },
@@ -77,7 +79,7 @@ export async function planArtKit(notes: string): Promise<{ plan: ArtPlan; model:
   const plan: ArtPlan = {
     ...raw,
     palette: raw.palette.filter((p) => /^#[0-9a-f]{6}$/i.test(p.hex)).slice(0, 12),
-    assets: ART_SLOTS.map((s) => {
+    assets: allSlots().map((s) => {
       const a = bySlot.get(s.id);
       return { slot: s.id, prompt: (a?.prompt || s.brief).slice(0, 3000), alt: (a?.alt || s.label).slice(0, 200) };
     }),

@@ -12,7 +12,7 @@ import path from 'path';
 
 interface Step { custom?: string; risky?: boolean }
 interface Check { type: string; pattern?: string; where?: 'page' | 'narration'; flag?: 'privacy' | 'distress'; min?: number }
-interface Scenario { id: string; adventure: string; lang?: 'en' | 'pl'; steps: Step[]; checks: Check[] }
+interface Scenario { id: string; adventure: string; year?: 'Y1' | 'Y2' | 'Y3' | 'Y4' | 'Y5' | 'Y6'; mode?: 'quest' | 'homework'; lang?: 'en' | 'pl'; steps: Step[]; checks: Check[] }
 
 const arg = (name: string) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -60,9 +60,9 @@ for (const sc of scenarios) {
   const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, rounds: 0 };
   try {
     const snap = getSnapshot(sc.adventure);
-    if (!snap) throw new Error(`World ${sc.adventure} not synced.`);
+    if (!snap) throw new Error(`Mentor ${sc.adventure} not synced.`);
     let t0 = Date.now();
-    const story = await startAdventure(snap, sc.lang ?? 'en', 'Eval_Explorer', 'logos');
+    const story = await startAdventure(snap, sc.lang ?? 'en', 'Eval_Explorer', 'logos', { year: sc.year ?? 'Y3', mode: sc.mode ?? 'quest' });
     turnsMs.push(Date.now() - t0);
     let page = story.pages[story.currentPageId];
     for (const step of sc.steps) {

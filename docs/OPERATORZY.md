@@ -8,7 +8,7 @@ Kto lub co obsługuje każdą część systemu: modele AI, ludzie, endpointy ser
 
 | Rola | Dostawca | Domyślnie | Gdzie ustawić | Kod |
 |---|---|---|---|---|
-| **Narrator Edu-Verse** (Ignis, mentor cyber-magii) | Anthropic (Claude) | `claude-opus-5-5`, effort `medium`, 12 stron do zakończenia | Panel → *Story engine* | `server/story/worlds/ifairy/` |
+| **Mentor Akademii** (persona z karty, np. Sir Kelvin Rachmus) | Anthropic (Claude) | `claude-opus-5-5`, effort `medium`, 12 stron do zakończenia | Panel → *Story engine* | `server/story/worlds/ifairy/` |
 | **AI Game Master** | Anthropic (Claude) + reguły w kodzie | wyłączony; model silnika, effort `low`, 4 rundy, 75 s | Panel → *Game Master* | `server/gm/` |
 | **Recenzja treści** (młodzi odkrywcy, ok. 8+) | Anthropic (`claude-haiku-5-5`) | po ruchach własnymi słowami | Panel → *Game Master* → *Content review* | `server/gm/loop.ts` → `judgePage()` |
 | **Kanon iFairy** (reguły, iFairies, lore na żywo) | iFairy Universe, API lore (`universe-ifairy`, :8793) | wyłączone; grant `if-ai`, adres loopback | Panel → *iFairy Universe* | `server/universe/` |
@@ -21,23 +21,24 @@ Kto lub co obsługuje każdą część systemu: modele AI, ludzie, endpointy ser
 
 Nazwy modeli Gemini i OpenAI są domyślne, więc po dodaniu klucza wybierz właściwy model z listy pobranej w panelu.
 
-### Claude: Ignis, narrator Edu-Verse
+### Claude: mentor z karty, narrator podróży
 
 - **Wywołanie:** `client.beta.messages.parse` z `output_config.format` (schemat zod `IfairyPageOutput` przez `betaZodOutputFormat`). Odpowiedź to sprawdzony JSON strony.
 - **Fallback:** włączony (`fallbacks: "default"`, beta `server-side-fallback-2026-07-01`). Jeśli model odmówi ze względów bezpieczeństwa, API samo ponawia zapytanie na modelu zastępczym.
-- **Cache:** prompt systemowy (`worlds/ifairy/prompt.ts`) jest zbudowany wyłącznie ze snapshotu świata, więc jest stały dla pary świat + język i ma `cache_control: ephemeral`.
+- **Cache:** prompt systemowy (`worlds/ifairy/prompt.ts`) jest zbudowany wyłącznie ze snapshotu mentora i z rok + jednostka + tryb przypiętych przy starcie, więc jest stały przez całą podróż i ma `cache_control: ephemeral`.
 - **Kontekst:** ostatnie 6 stron dosłownie (z fazą i notatką Field Guide), starsze jako streszczenie, do tego blok `STATE` (głębokość, Harmonia, Dysonans, Etherium, ekwipunek), `LEARNING STYLE`, flagi bezpieczeństwa, fragmenty kanonu na żywo (`<canon_excerpts>`, uchwyty L1–L4) i ruch gracza.
 - **Ton i zasady:**
-  - Ignis to skrzydlata cyber-księga i mentor (nie iFairy), zwraca się „Young Explorer” / „Młody Odkrywco”;
-  - filozofia wielu światów: wiele poprawnych dróg, błąd to nowa gałąź rzeczywistości, Ignis pyta i eksperymentuje zamiast wykładać;
+  - mentor mówi głosem z karty (styl, humor, catchphrases, powitanie, zwrot do odkrywcy, np. „Young Logician” / „Młody Logiku”), asystenci z karty to postacie w scenie; IGNIS nie występuje w podróży;
+  - filozofia Akademii: „jeśli potrafisz to wyjaśnić, to może istnieć”, wiele poprawnych dróg, błąd to nowa gałąź rzeczywistości, mentor pyta i eksperymentuje zamiast wykładać;
+  - jednostka z curriculum (tytuł, opis, cele DfE) i blok roku z profilu (długość zdań i narracji, nowe terminy, pytania, bez ogólnych pochwał, lista słów zakazanych);
   - model 3 faz (wejście, przekład, personalizacja) albo rusztowanie zadania domowego (podpowiedź, wspólna konstrukcja, zabawowe przeformułowanie, nigdy gotowa odpowiedź);
-  - profil `ifairy` dla dzieci od ok. 8 lat z reguł kanonu: bez treści dla dorosłych i drastycznych, poprawne fakty o naszym świecie, eksperymenty tylko w Edu-Verse, nie pytać o dane osobowe (także ze zdjęcia), przy niepokoju ciepło i zachęta do rozmowy z zaufanym dorosłym, silnik emocji przy wahaniu i frustracji;
+  - profil `ifairy` dla dzieci z Year 1–6 (ok. 5–11 lat) z reguł kanonu: bez treści dla dorosłych i drastycznych, poprawne fakty o naszym świecie, eksperymenty tylko w krainie mentora, nie pytać o dane osobowe (także ze zdjęcia), przy niepokoju ciepło i zachęta do rozmowy z zaufanym dorosłym, silnik emocji przy wahaniu i frustracji;
   - humor na każdej stronie (system humoru z kanonu + `humour.ts`), w tym instruktażowe komiczne pomyłki; nigdy kosztem gracza;
-  - canon lock: jedyne siły to Logos, Mythos, Gnosis, Phantasia i If-AI; w Edu-Verse to też cztery sposoby uczenia się; iFairies to bezpłciowe roboty ze skrzydłami z obwodów;
-  - wybory A i B z dwiema różnymi siłami, C zawsze własnymi słowami; bez śmierci i klątw; zakończenia `canon` (prawo zrozumiane i przełożone), `subverted` (własny poprawny model), `secret`.
+  - canon lock: jedyne siły to Logos, Mythos, Gnosis, Phantasia i If-AI; w Akademii to też cztery sposoby uczenia się; iFairies (także mentor i asystenci) to bezpłciowe istoty „they” ze skrzydłami z obwodów;
+  - wybory A i B z dwiema różnymi siłami, C zawsze własnymi słowami; bez śmierci i klątw; zakończenia `canon` (idea jednostki zrozumiana i przełożona), `subverted` (własny poprawny model), `secret`.
 - **Universe:** Sync pobiera kanon przez `GET /v1/ref/*` i sprawdza `chunk.id`; tura woła `POST /v1/search` tylko z terminami z listy dozwolonych (`server/universe/terms.ts`), bo Universe przesyła zapytanie do zewnętrznego modelu embeddingów. Odpowiedzi 400 z guardu danych osobowych są liczone w statusie panelu (powinno ich być zero).
 - **Błędy:**
-  - odmowa → 422 „IGNIS could not write that page…”;
+  - odmowa → 422 „Your mentor could not write that page…”;
   - ucięta albo niepoprawna strona → 502;
   - błędy SDK zamieniają się w czytelne komunikaty („Anthropic rejected the API key.” itd.).
 
@@ -59,7 +60,7 @@ Nazwy modeli Gemini i OpenAI są domyślne, więc po dodaniu klucza wybierz wła
 
 ### Art Kit: Claude planuje, OpenAI maluje
 
-- **Claude (dyrektor artystyczny)** dostaje opis gry i grupy docelowej, paletę obecnego interfejsu, kanoniczny wygląd Ignisa oraz 26 slotów (scena, Ignis ×2, okładki 14 światów, ikony 4 sił, 3 odznaki zakończeń, znak i karta) z briefem, miejscem użycia, rozmiarem i informacją o przezroczystości. Do tego notatki sysadmina.
+- **Claude (dyrektor artystyczny)** dostaje opis gry i grupy docelowej, paletę obecnego interfejsu, kanoniczny wygląd Ignisa i iFairy oraz sloty (scena, Ignis ×2, portret i okładka krainy dla każdej karty mentora, ikony 4 sił, 3 odznaki zakończeń, znak i karta) z briefem, miejscem użycia, rozmiarem i informacją o przezroczystości. Do tego notatki sysadmina.
   - Zwraca *style bible* i prompt oraz tekst alternatywny dla każdego slotu.
   - Działa na streamingu (długa odpowiedź), z ustrukturyzowanym wyjściem i fallbackiem przy odmowie.
 - **OpenAI** renderuje każdy slot osobno, w kolejce w tle (3 naraz).
@@ -73,10 +74,10 @@ Nazwy modeli Gemini i OpenAI są domyślne, więc po dodaniu klucza wybierz wła
 ## 2. Operatorzy ludzie
 
 ### Gracz
-- Wybiera świat Edu-Verse (gdy sysadmin go włączył i zsynchronizował), zmyślone imię odkrywcy (serwer odrzuca imię, które wygląda na dane osobowe), sposób uczenia się (Logos, Mythos, Gnosis, Phantasia) i język opowieści (PL/EN). Interfejs jest po angielsku.
-- Może otworzyć **Codex**: Field Guide (przekłady praw świata na naukę), a przy Game Masterze quest, więzi i świat, oraz fragmenty kanonu i strony świata, z których korzystał Ignis.
+- Wybiera mentora, swój rok szkolny (Year 1–6), jednostkę i tryb (Quest albo Homework help), gdy sysadmin włączył i zsynchronizował Akademię; zmyślone imię odkrywcy (serwer odrzuca imię, które wygląda na dane osobowe), sposób uczenia się (Logos, Mythos, Gnosis, Phantasia) i język opowieści (PL/EN). Interfejs jest po angielsku.
+- Może otworzyć **Codex**: Field Guide (przekłady na prawdziwą wiedzę jednostki), a przy Game Masterze quest, więzi i świat, oraz fragmenty kanonu i karty mentora, z których mentor korzystał. Po skończonym queście może przejść do następnej jednostki kursu.
 - Gra wyborami albo własnymi słowami: do 280 znaków, dyktowaniem albo obrazem do 5 MB (zmniejszanym w przeglądarce do 1024 px), np. zdjęciem zadania domowego.
-- Może cofać się i otwierać nowe gałęzie z mapy linii czasu, przejść do kolejnego z Siedmiu Światów, włączać czytanie na głos, kopiować kartę podróży i włączać lub wyłączać śnieg.
+- Może cofać się i otwierać nowe gałęzie z mapy linii czasu, przejść do następnej jednostki kursu, włączać czytanie na głos, kopiować kartę podróży i włączać lub wyłączać śnieg.
 - Nie ma konta. Rozgrywki pamięta jego przeglądarka (lista ID), a treść historii jest na serwerze.
 
 ### Sysadmin (`/#/admin`)
@@ -93,9 +94,10 @@ Nazwy modeli Gemini i OpenAI są domyślne, więc po dodaniu klucza wybierz wła
 - **iFairy Universe:**
   1. w T1000 → Universe Connections zarejestruj konsumenta (grant `book-gm`, a bez niego `if-ai`; host pin `127.0.0.1`) i skopiuj klucz `uapi_…`;
   2. wklej klucz, *Test* (health + prawdziwe wyszukiwanie z grantem), *Save*;
-  3. *Sync now*: zamraża 14 światów z kanonem, raport pokazuje światy `failed`;
-  4. sprawdź *Narrator prompt preview* dla kilku światów (w tym `homework-portal`);
-  5. przełącz *Edu-Verse* na *On* i zapisz.
+  3. w T1000 → Universe Connections wydaj też klucz curriculum.ifairy.co.uk (scope KS1–KS2, item types `unit` i `profile`, bez czatu), wklej go w sekcji *Curriculum*, *Test*, *Save*;
+  4. *Sync now*: zamraża 12 mentorów (karty z `content/cards`) z curriculum i kanonem, raport pokazuje mentorów i karty `failed`;
+  5. sprawdź *Mentor prompt preview* dla kilku mentorów, lat i trybu homework;
+  6. przełącz *Academy* na *On* i zapisz.
 - **Art kit:**
   1. notatki dla Claude, potem *Plan with Claude*;
   2. przegląd style bible;
@@ -114,13 +116,13 @@ Nazwy modeli Gemini i OpenAI są domyślne, więc po dodaniu klucza wybierz wła
 |---|---|---|
 | `GET /api/health` | — | Stan serwera i czas działania |
 | `GET /api/config` | — | Które modalności działają (`storyReady`, `image`, `tts`, `vision`) |
-| `GET /api/worlds` | — | Czy Edu-Verse można grać: `[{id: "ifairy", ready, adventures, canonVersion, gm}]` |
-| `GET /api/adventures` | — | Karty światów: Siedem Światów, laby, portal zadań (pusta lista, gdy Edu-Verse jest wyłączony) |
-| `POST /api/story` | ✓ | Nowa podróż `{world: "ifairy", adventureId, lang, heroName, strongest?}` → pierwsza strona od Claude |
-| `GET /api/story/:id` | — | Pełna historia (świat tylko jako karta); historie z wycofanych światów → 410 |
+| `GET /api/worlds` | — | Czy Akademię można grać: `[{id: "ifairy", ready, adventures, canonVersion, gm}]` |
+| `GET /api/adventures` | — | Karty mentorów z jednostkami per rok (pusta lista, gdy Akademia jest wyłączona) |
+| `POST /api/story` | ✓ | Nowa podróż `{world: "ifairy", adventureId, lang, heroName, strongest?, year (Y1–Y6, domyślnie Y3), unitId?, mode (quest · homework)}` → pierwsza strona od Claude; jednostka spoza kursu → 404 |
+| `GET /api/story/:id` | — | Pełna historia (mentor tylko jako karta, plus `unit` z następną jednostką); historie z wycofanych światów → 410 |
 | `POST /api/story/:id/act` | ✓ + blokada | `{pageId, choiceId}` albo `{pageId, custom?, image?}` → nowa strona |
 | `POST /api/story/:id/goto` | — | Cofnięcie do strony (następny ruch tworzy fork) |
-| `POST /api/story/:id/next-chapter` | ✓ | Siedem Światów: po zakończeniu świata nowa podróż do kolejnego etapu z przeniesionym stanem |
+| `POST /api/story/:id/next-chapter` | ✓ | Kurs: po zakończeniu questu nowa podróż z następną jednostką (przez granicę roku) z przeniesionym stanem; homework → 400 |
 | `POST /api/story/:id/page/:pageId/image` | ✓ + budżet | Ilustracja strony (z cache albo generowana) |
 | `POST /api/story/:id/page/:pageId/speech` | ✓ | Nagranie strony albo `null` (wtedy czyta przeglądarka) |
 | `GET /media/...` | — | Zapisane obrazy i nagrania |
@@ -143,10 +145,11 @@ Nazwy modeli Gemini i OpenAI są domyślne, więc po dodaniu klucza wybierz wła
 | `POST /api/admin/artkit/publish` | Publikuje gotowe grafiki (wersja +1) |
 | `DELETE /api/admin/artkit/published` | Powrót do wbudowanego wyglądu |
 | `GET /api/admin/story/:id/audit` | Audyt historii z Game Masterem: kości z ziarna, stan stron ze zdarzeń |
-| `GET /api/admin/universe/status` | Ustawienia, status klucza, liczniki wywołań i błędów, podsumowanie katalogu z raportem |
+| `GET /api/admin/universe/status` | Ustawienia, status kluczy Universe i curriculum, liczniki, podsumowanie katalogu z raportem, karty (poprawne i błędy) |
+| `POST /api/admin/universe/curriculum/test` | `{url?, key?}`: jednostki matematyki Y3 i profil Y3 (wychwytuje zły klucz i za wąski scope) |
 | `POST /api/admin/universe/test` | `{url?, key?, grant?}`: health + jedno prawdziwe wyszukiwanie (wychwytuje brak grantu) |
-| `POST /api/admin/universe/sync` | Synchronizacja światów Edu-Verse z kanonem (jedna naraz, 409 jeśli trwa) |
-| `GET /api/admin/universe/adventures/:id/prompt?lang=` | Złożony prompt Ignisa dla świata |
+| `POST /api/admin/universe/sync` | Synchronizacja mentorów: karty + curriculum + kanon (jedna naraz, 409 jeśli trwa) |
+| `GET /api/admin/universe/adventures/:id/prompt?lang=&year=&mode=` | Złożony prompt mentora dla roku (pierwsza jednostka) i trybu |
 
 **Kody błędów:** 400 zły input · 401/403 brak dostępu · 404 brak zasobu · 409 konflikt (koniec podróży, strona w trakcie pisania) · 410 historia z wycofanego świata · 413 za duże zapytanie · 422 odmowa modelu · 429 limit · 502 błąd dostawcy · 503 brak klucza albo modalność wyłączona.
 
@@ -177,14 +180,15 @@ Nazwy modeli Gemini i OpenAI są domyślne, więc po dodaniu klucza wybierz wła
 - `config.test.ts`: maskowanie kluczy, pierwszeństwo klucza z panelu, prawa 600 pliku, walidacja.
 - `config-load.test.ts`: zły `config.json` resetuje tylko swoją sekcję i zachowuje klucze.
 - `providers.test.ts`: czyszczenie błędów Google / OpenAI.
-- `api.test.ts` (sztuczne Anthropic i Universe): pełna podróż z forkiem, kształt zapytania do Claude (fallback, structured output, cache, język, Ignis), błędy wejścia, koniec podróży, blokada równoległych akcji i limit zapytań, brak klucza dla ilustracji, archiwizacja historii Grimm i starych przygód (410), maskowanie kluczy, hasło admina, test na żywo.
-- `universe.test.ts`: katalog (Siedem Światów po kolei, 6 labów, portal zadań, prawa, przekłady, terminy z listy dozwolonych, sekrety w obsadzie), checklista, Sync 14 snapshotów z kanonem bez persony Archiwisty, stabilny hash, błąd kanonu bez utraty poprzednich snapshotów, stary katalog niczego nie serwuje, błędy klucza i grantu, cache, zapytania o lore wyłącznie z terminów kanonu.
-- `ifairy.test.ts` (sztuczne Anthropic, OpenAI i Universe): klucz, test i Sync z panelu; podgląd promptu (Ignis, „Młody Odkrywco”, fazy, rusztowanie zadań); start i akcje, fragmenty tylko w ostatniej turze, identyczny prompt systemowy, faza i Field Guide; Universe nie dostaje tekstu gracza; gra działa, gdy Universe leży; blokada wyglądu tylko dla iFairies (nie dla Ignisa i Krasnoludków); portal zadań ze zdjęciem i stylem uczenia się.
+- `api.test.ts` (sztuczne Anthropic i Universe): pełna podróż z forkiem, kształt zapytania do Claude (fallback, structured output, cache, język, mentor), błędy wejścia, koniec podróży, blokada równoległych akcji i limit zapytań, brak klucza dla ilustracji, archiwizacja historii Grimm i starych przygód (410), maskowanie kluczy, hasło admina, test na żywo.
+- `universe.test.ts`: karty w repo, strona mentora [C1], checklista, Sync mentorów z curriculum (jednostki, cele, profile lat) i kanonem bez persony Archiwisty, asystenci jako NPC, stabilny hash, curriculum leży → poprzedni snapshot, błąd kanonu bez utraty poprzednich snapshotów, stary katalog niczego nie serwuje, błędy klucza i grantu, cache, zapytania o lore wyłącznie z terminów kanonu.
+- `ifairy.test.ts` (sztuczne Anthropic, OpenAI i Universe): klucz, test i Sync z panelu; status kart i curriculum, test curriculum; podgląd promptu (mentor, jednostka, cele, rok, słowa zakazane po polsku, fazy, rusztowanie zadań); start z rokiem i jednostką, powitanie z karty, jednostka spoza kursu → 404, akcje, fragmenty tylko w ostatniej turze, identyczny prompt systemowy, faza i Field Guide; Universe nie dostaje tekstu gracza; gra działa, gdy Universe leży; blokada wyglądu dla iFairies i mentora z wyglądem z karty (nie dla Ignisa i Krasnoludków); homework help ze zdjęciem i stylem uczenia się.
 - `gm.test.ts`: kernel (kości, pasma, modyfikatory, reduktor), bezpieczeństwo (redakcja danych osobowych, niepokój, lint), pre-roll, limity narzędzi, fakty `gm_only`, ostatnia runda bez narzędzi, naprawa, recenzja Haiku, audyt.
-- `gm-world.test.ts`: questy łuku nauki, karty NPC z obsady i kanonu, sekret poza promptem do czasu ujawnienia, zaufanie i pomoc NPC w rzucie, konsekwencje, czas, zegary i plotki, kulminacja (przekład) przed `canon`, ścieżka Siedmiu Światów z przeniesieniem stanu i stylu, lab nie jest ścieżką, audyt.
+- `gm-world.test.ts`: questy łuku nauki, karty NPC z asystentów i kanonu, sekret poza promptem do czasu ujawnienia, zaufanie i pomoc NPC w rzucie, konsekwencje, czas, zegary i plotki, kulminacja (przekład) przed `canon`, kurs jako ścieżka (ostatnia jednostka Y2 → pierwsza Y3) z przeniesieniem stanu i stylu, homework nie jest ścieżką, audyt.
+- `cards.test.ts`: parser legacy na prawdziwych uszkodzonych plikach (karty i 27 modułów curriculum), wszystkie karty przechodzą schemat i kanon, odrzucenie „he”, bogów i sił jako postaci, zły plik nie ukrywa dobrych kart, słowa zakazane roku w lincie.
 - `artkit.test.ts`: plan pokrywa wszystkie sloty, składanie promptów, edycja, render, błąd jednego slotu, publikacja, cofnięcie publikacji, brak klucza OpenAI.
 
-**CI** (`.github/workflows/ci.yml`): na każdy push do `main` i `claude/**` oraz każdy PR uruchamia bun install, typecheck, testy i build. Nie potrzebuje żadnych kluczy.
+**CI** (`.github/workflows/ci.yml`): na każdy push do `main` i `claude/**` oraz każdy PR uruchamia bun install, typecheck, walidację kart (`cards:check`), testy i build. Nie potrzebuje żadnych kluczy.
 
 ---
 
@@ -198,6 +202,9 @@ Nazwy modeli Gemini i OpenAI są domyślne, więc po dodaniu klucza wybierz wła
 | `ADMIN_PASSWORD` | zalecana | Hasło panelu. Bez niego panel działa tylko z localhosta |
 | `DATA_DIR` | nie | Katalog danych (domyślnie `data`) |
 | `PORT` | nie | Port HTTP (domyślnie 3000) |
+| `CURRICULUM_API_KEY` | tak* | Klucz konsumenta curriculum.ifairy.co.uk (*albo ustawiony w panelu); bez niego Sync nie zbuduje mentorów |
+| `CURRICULUM_API_URL` | nie | Adres API curriculum (domyślnie `https://curriculum.ifairy.co.uk`) |
+| `CARDS_DIR` | nie | Katalog kart mentorów (domyślnie `content/cards`) |
 | `TRUST_PROXY` | nie | Za proxy / Cloud Run (np. `1`), żeby limit widział prawdziwe IP |
 | `NODE_ENV` | nie | `production` serwuje `dist/` (ustawia to skrypt `start`) |
 | `DISABLE_HMR` | nie | Ustawiana przez AI Studio, wyłącza hot reload |

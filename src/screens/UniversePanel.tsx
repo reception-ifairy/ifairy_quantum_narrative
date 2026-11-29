@@ -26,8 +26,9 @@ function Line({ label, help, children }: { label: string; help?: string; childre
 }
 
 /**
- * The iFairy Universe connection: lore API address, key and grant, a live test, the Sync that
- * freezes the Edu-Verse worlds, and a preview of the narrator prompt built from them.
+ * The Academy's connections: the iFairy Universe (canon) and curriculum.ifairy.co.uk (units and year
+ * profiles), the mentor cards in the repo, the Sync that freezes each mentor, and a preview of the
+ * mentor prompt built from a snapshot.
  */
 export function UniversePanel({ client, settings, keyInfo, onSettings, onConfig, dirty }: {
   client: Client;
@@ -42,7 +43,10 @@ export function UniversePanel({ client, settings, keyInfo, onSettings, onConfig,
   const [status, setStatus] = useState<any>(null);
   const [test, setTest] = useState<any>(null);
   const [syncing, setSyncing] = useState(false);
-  const [preview, setPreview] = useState<{ id: string; lang: string; text: string } | null>(null);
+  const [preview, setPreview] = useState<{ id: string; lang: string; text: string; unit: string | null } | null>(null);
+  const [curKey, setCurKey] = useState('');
+  const [curUrl, setCurUrl] = useState<string | null>(null);
+  const [curTest, setCurTest] = useState<any>(null);
 
   const refresh = () => client.universe.status().then(setStatus).catch(() => {});
   useEffect(() => {
@@ -69,12 +73,35 @@ export function UniversePanel({ client, settings, keyInfo, onSettings, onConfig,
     }
   };
 
+  const cur = status?.curriculum;
+  const curUrlValue = curUrl ?? cur?.settings?.url ?? '';
+  const testCurriculum = async () => {
+    setCurTest({ loading: true });
+    try {
+      setCurTest(await client.universe.testCurriculum({ url: curUrlValue || undefined, key: curKey.trim() || undefined }));
+    } catch (e) {
+      setCurTest({ ok: false, error: (e as Error).message });
+    }
+  };
+  const saveCurriculum = async (keyValue?: string | null) => {
+    try {
+      onConfig(await client.save({ curriculum: { url: curUrlValue }, ...(keyValue !== undefined ? { keys: { curriculum: keyValue } } : {}) }));
+      setCurKey('');
+      setCurUrl(null);
+      toast(keyValue === null ? 'Curriculum key removed.' : 'Curriculum settings saved.');
+      refresh();
+    } catch (e) {
+      toast((e as Error).message, 'error');
+    }
+  };
+
   const sync = async () => {
     setSyncing(true);
     try {
       const r = await client.universe.sync();
       const c = r.catalogue.counts;
-      toast(`Synced: ${c.world} worlds, ${c.lab} labs, ${c.homework} homework portal.`);
+      const failed = (r.catalogue.report ?? []).filter((x: Row) => x.status === 'failed').length;
+      toast(`Synced: ${c.mentor} mentors${failed ? `, ${failed} failed (see the list)` : ''}.`, failed ? 'error' : undefined);
       refresh();
     } catch (e) {
       toast((e as Error).message, 'error');
@@ -83,10 +110,10 @@ export function UniversePanel({ client, settings, keyInfo, onSettings, onConfig,
     }
   };
 
-  const showPrompt = async (id: string, lang: string) => {
+  const showPrompt = async (id: string, lang: string, year: string, mode: string) => {
     try {
-      const r = await client.universe.prompt(id, lang);
-      setPreview({ id, lang, text: r.prompt });
+      const r = await client.universe.prompt(id, lang, year, mode);
+      setPreview({ id, lang, text: r.prompt, unit: r.unit });
     } catch (e) {
       toast((e as Error).message, 'error');
     }
@@ -94,12 +121,13 @@ export function UniversePanel({ client, settings, keyInfo, onSettings, onConfig,
 
   const cat = status?.catalogue;
   const flagged: Row[] = (cat?.report ?? []).filter((r: Row) => r.status === 'failed');
-  const ids: string[] = (cat?.report ?? []).map((r: Row) => r.id);
+  const ids: string[] = (cat?.report ?? []).filter((r: Row) => r.status !== 'failed' || r.version).map((r: Row) => r.id);
+  const cards: { valid: { id: string; name: string; subject: string; reviewed: boolean }[]; problems: { file: string; message: string }[] } | undefined = status?.cards;
 
   return (
     <div className="space-y-4">
       <div className="card p-5 space-y-5">
-        <Line label="Edu-Verse" help="Opens the Quantum Edu-Verse on the home page once the worlds are synced.">
+        <Line label="Academy" help="Opens the iFairy Academy on the home page once the mentors are synced.">
           <div className="inline-flex p-1 rounded-xl bg-raised border-[2.5px] border-outline">
             {([[true, 'On'], [false, 'Off']] as const).map(([v, label]) => (
               <button key={label} onClick={() => onSettings('enabled', v)} className={cx('h-8 px-4 text-sm font-serif font-semibold rounded-lg transition-all', settings.enabled === v ? 'bg-gold text-outline border-2 border-outline shadow-[0_2px_0_var(--color-outline)]' : 'text-muted hover:text-ink border-2 border-transparent')}>
@@ -143,13 +171,63 @@ export function UniversePanel({ client, settings, keyInfo, onSettings, onConfig,
         </Line>
       </div>
 
+      <div className="card p-5 space-y-5">
+        <div>
+          <div className="font-serif font-semibold text-lg leading-tight">Curriculum</div>
+          <p className="text-xs text-faint mt-0.5">curriculum.ifairy.co.uk gives every mentor their Year 1–6 units, the DfE objectives linked to them and how to talk to each school year. Only subject and year labels are ever sent.</p>
+        </div>
+        <Line label="API address">
+          <input value={curUrlValue} onChange={(e) => setCurUrl(e.target.value)} className="field font-mono text-sm" />
+        </Line>
+        <Line label="Consumer key" help="Issued in T1000 → Universe Connections, scoped to KS1–KS2 with the item types unit and profile.">
+          <div className="text-xs text-faint mb-2">
+            {cur?.key?.source && cur.key.source !== 'none' ? <>Key <span className="font-mono text-muted">{cur.key.masked}</span> · from {cur.key.source === 'env' ? 'environment' : 'this console'}</> : 'No key yet.'}
+          </div>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input type="password" autoComplete="off" value={curKey} onChange={(e) => setCurKey(e.target.value)} placeholder="Curriculum consumer key" className="field flex-1 font-mono text-sm" />
+            <div className="flex gap-2">
+              <Button onClick={testCurriculum} disabled={curTest?.loading || (!curKey && (!cur?.key || cur.key.source === 'none'))}>
+                {curTest?.loading ? <Loader2 size={16} className="animate-spin" /> : <PlugZap size={16} />} Test
+              </Button>
+              <Button variant="primary" onClick={() => saveCurriculum(curKey.trim() || undefined)} disabled={!curKey.trim() && curUrl === null}>Save</Button>
+              {cur?.key?.source === 'admin' && (
+                <Button variant="danger" onClick={() => saveCurriculum(null)} aria-label="Remove saved key" title="Remove saved key"><Trash2 size={16} /></Button>
+              )}
+            </div>
+          </div>
+          {curTest && !curTest.loading && (
+            <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="mt-2 text-sm">
+              {curTest.ok ? (
+                <span className="text-ok">✓ Curriculum {String(curTest.version).slice(0, 12)} · {curTest.year} · e.g. {curTest.sample.join(', ')} · {curTest.ms} ms</span>
+              ) : (
+                <span className="text-danger">✗ {curTest.error}</span>
+              )}
+            </motion.div>
+          )}
+        </Line>
+        {cards && (
+          <Line label="Mentor cards" help="content/cards in the repo, checked by npm run cards:check.">
+            <ul className="flex flex-wrap gap-1.5">
+              {cards.valid.map((c) => (
+                <li key={c.id}><Badge tone={c.reviewed ? 'ok' : 'neutral'}>{c.name} · {c.subject}{c.reviewed ? '' : ' · draft'}</Badge></li>
+              ))}
+            </ul>
+            {cards.problems.length > 0 && (
+              <ul className="mt-2 space-y-1 text-xs text-danger">
+                {cards.problems.map((p, i) => <li key={i}><span className="font-mono">{p.file}</span>: {p.message}</li>)}
+              </ul>
+            )}
+          </Line>
+        )}
+      </div>
+
       <div className="card p-5">
         <div className="flex flex-wrap items-center gap-3">
           <div className="min-w-0 flex-1">
-            <div className="font-serif font-semibold text-lg leading-tight">Edu-Verse worlds</div>
+            <div className="font-serif font-semibold text-lg leading-tight">Academy mentors</div>
             <div className="text-xs text-faint mt-0.5">
               {cat ? (
-                <>Canon {cat.canonVersion} · synced {new Date(cat.syncedAt).toLocaleString()} · {cat.counts.world} worlds, {cat.counts.lab} labs, {cat.counts.homework} homework portal</>
+                <>Canon {cat.canonVersion} · synced {new Date(cat.syncedAt).toLocaleString()} · {cat.counts.mentor} mentors</>
               ) : (
                 'Not synced yet. Running journeys keep their own copy, so syncing is always safe.'
               )}
@@ -185,14 +263,14 @@ export function UniversePanel({ client, settings, keyInfo, onSettings, onConfig,
 
       {ids.length > 0 && (
         <div className="card p-5">
-          <div className="font-serif font-semibold text-lg leading-tight">Narrator prompt preview</div>
-          <p className="text-xs text-faint mt-0.5 mb-3">The system prompt IGNIS gets in a world, built only from its synced snapshot: the world's page and the canon. Check it before opening the Edu-Verse.</p>
+          <div className="font-serif font-semibold text-lg leading-tight">Mentor prompt preview</div>
+          <p className="text-xs text-faint mt-0.5 mb-3">The system prompt a mentor gets for a school year (first unit of that year), built only from the synced snapshot: the card, the curriculum and the canon. Check it before opening the Academy.</p>
           <form
             className="flex flex-wrap gap-2"
             onSubmit={(e) => {
               e.preventDefault();
               const f = new FormData(e.currentTarget);
-              showPrompt(String(f.get('id')), String(f.get('lang')));
+              showPrompt(String(f.get('id')), String(f.get('lang')), String(f.get('year')), String(f.get('mode')));
             }}
           >
             <select name="id" className="field w-auto font-mono text-sm" defaultValue={ids[0]}>
@@ -202,8 +280,16 @@ export function UniversePanel({ client, settings, keyInfo, onSettings, onConfig,
               <option value="en">English</option>
               <option value="pl">Polski</option>
             </select>
+            <select name="year" className="field w-auto" defaultValue="Y3">
+              {['Y1', 'Y2', 'Y3', 'Y4', 'Y5', 'Y6'].map((y) => <option key={y} value={y}>{y.replace('Y', 'Year ')}</option>)}
+            </select>
+            <select name="mode" className="field w-auto" defaultValue="quest">
+              <option value="quest">Quest</option>
+              <option value="homework">Homework</option>
+            </select>
             <Button><Eye size={16} /> Show prompt</Button>
           </form>
+          {preview?.unit && <p className="mt-3 text-xs text-muted">Unit: {preview.unit}</p>}
           {preview && (
             <pre className="mt-3 max-h-96 overflow-auto whitespace-pre-wrap rounded-xl border-2 border-line bg-field p-3 text-xs font-mono text-muted">{preview.text}</pre>
           )}
