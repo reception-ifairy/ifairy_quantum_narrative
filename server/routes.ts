@@ -6,7 +6,8 @@ import { pathTo, StoryError } from './story/engine';
 import { getStory, readMedia, saveMedia, saveStory } from './story/store';
 import { extFor, mimeFromUrl, generateImage, generateSpeech, IMAGE_STYLE, ModalityUnavailable } from './media';
 import { FORCES, type PublicConfig, type Story } from '../shared/types';
-import { isEduverse } from '../shared/universe';
+import { isEduverse, STORY_MODES } from '../shared/universe';
+import { YEARS } from '../shared/cards';
 import { ProviderError, type Media } from './providers/types';
 import { publicStory } from './story/public';
 import { ifairyAct, nextChapter, startAdventure } from './story/worlds/ifairy/turn';
@@ -21,7 +22,7 @@ const actionLimiter = rateLimit({
   limit: () => getConfig().limits.actionsPerMinute,
   standardHeaders: 'draft-8',
   legacyHeaders: false,
-  message: { error: 'Too many branches of reality per minute. Even IGNIS needs to cool its CPU.' },
+  message: { error: 'Too many branches of reality per minute. Even an iFairy core needs to cool down.' },
 });
 
 let imageDay = '';
@@ -43,15 +44,15 @@ function fail(res: Response, e: unknown) {
 }
 
 /**
- * Stories from the retired worlds (Grimm Protocol and the old canon adventures) stay on disk but
- * are no longer served: the game is the Quantum Edu-Verse now.
+ * Stories from the retired worlds (Grimm Protocol, the old canon adventures and IGNIS's Edu-Verse
+ * worlds) stay on disk but are no longer served: the game is the iFairy Academy now.
  */
 const archived = (story: Story) => story.world !== 'ifairy' || !isEduverse(story.adventure);
 
 const loadStory = (req: Request) => {
   const story = getStory(String(req.params.id));
   if (!story) throw new StoryError('Timeline not found.', 404);
-  if (archived(story)) throw new StoryError('This journey belongs to a retired world and has been archived. Open a new portal from the home screen.', 410);
+  if (archived(story)) throw new StoryError('This journey belongs to a retired world and has been archived. Pick a mentor on the home screen.', 410);
   return story;
 };
 
@@ -68,7 +69,7 @@ api.get('/config', (_req, res) => {
 
 const ifairyOn = () => getConfig().universe.enabled;
 
-/** Whether the Edu-Verse can be played right now: it opens once the owner has enabled and synced it. */
+/** Whether the Academy can be played right now: it opens once the owner has enabled and synced it. */
 api.get('/worlds', (_req, res) => {
   const adventures = ifairyOn() ? listCards().length : 0;
   res.json([
@@ -90,14 +91,18 @@ const AdventureStart = z.object({
     .refine((n) => !looksPersonal(n), 'Use a made-up explorer name, not personal details.'),
   /** How the explorer likes to learn; with the Game Master on, also the force they roll best with. */
   strongest: z.enum(FORCES).optional(),
+  /** The school year to pitch the journey at; with no unit, its first unit is taught. */
+  year: z.enum(YEARS).default('Y3'),
+  unitId: z.string().max(120).optional(),
+  mode: z.enum(STORY_MODES).default('quest'),
 });
 
 api.post('/story', actionLimiter, async (req, res) => {
   try {
-    const { adventureId, lang, heroName, strongest } = AdventureStart.parse(req.body);
+    const { adventureId, lang, heroName, strongest, year, unitId, mode } = AdventureStart.parse(req.body);
     const snap = ifairyOn() ? getSnapshot(adventureId) : null;
-    if (!snap) throw new StoryError('World not found. The Edu-Verse may need a sync in the admin panel.', 404);
-    const story = await startAdventure(snap, lang, heroName, strongest);
+    if (!snap) throw new StoryError('Mentor not found. The Academy may need a sync in the admin panel.', 404);
+    const story = await startAdventure(snap, lang, heroName, strongest, { year, unitId, mode });
     saveStory(story);
     res.json(publicStory(story));
   } catch (e) {
@@ -131,7 +136,7 @@ api.post('/story/:id/act', actionLimiter, async (req, res) => {
   try {
     const story = loadStory(req);
     const { pageId, ...input } = ActBody.parse(req.body);
-    if (writing.has(story.id)) throw new StoryError('IGNIS is still writing the last page. One moment, explorer.', 409);
+    if (writing.has(story.id)) throw new StoryError('Your mentor is still writing the last page. One moment, explorer.', 409);
     writing.add((locked = story.id));
     const page = await ifairyAct(story, pageId, input);
     saveStory(story);
@@ -144,7 +149,7 @@ api.post('/story/:id/act', actionLimiter, async (req, res) => {
   }
 });
 
-/** The Seven Worlds: start the next stage as a new story, carrying bonds, facts and items over. */
+/** A course: start the next unit as a new story, carrying bonds, facts and items over. */
 api.post('/story/:id/next-chapter', actionLimiter, async (req, res) => {
   try {
     const story = await nextChapter(loadStory(req));
@@ -181,18 +186,23 @@ api.post('/story/:id/page/:pageId/image', actionLimiter, async (req, res) => {
     // A picture with an iFairy in it gets the canon visual lock, or none at all.
     const snap = story.adventure!;
     const locked = showsIFairy(`${snap.art}\n${page.imagePrompt}`, snap);
-    if (locked && !snap.imageLock) throw new StoryError('The canon visual lock for iFairies is not in this world, so this scene cannot be illustrated. Re-sync the Edu-Verse.', 503);
+    if (locked && !snap.imageLock) throw new StoryError('The canon visual lock for iFairies is not in this world, so this scene cannot be illustrated. Re-sync the Academy.', 503);
     const guard = locked ? { guard: 'ifairy_visual_lock', ref: snap.imageLock!.ref, canonVersion: snap.canonVersion } : { guard: 'not_applicable' };
 
     let job = inflight.get(page.id);
     if (!job) {
       takeImageBudget();
       const setting = snap.art;
+      // The mentor looks the same in every picture: their card's form, palette and signature.
+      const card = snap.card;
+      const mentor = card && page.imagePrompt.toLowerCase().includes(card.name.toLowerCase().split(' ').at(-1)!.toLowerCase())
+        ? `\n${card.name}, an iFairy: ${card.look.form} Palette: ${card.look.palette}. Signature: ${card.look.signature}`
+        : '';
       // The earliest illustrated page on this path anchors how the hero and cast look.
       const anchor = pathTo(story, page.id).find((p) => p.imageUrl && p.id !== page.id);
       const anchorData = anchor?.imageUrl ? readMedia(anchor.imageUrl) : null;
       const refs: Media[] = anchorData ? [{ mime: mimeFromUrl(anchor!.imageUrl!), data: anchorData }] : [];
-      const base = `${IMAGE_STYLE}\nSetting: ${setting}.\nScene: ${page.imagePrompt}${refs.length ? '\nKeep the characters looking exactly as in the reference image.' : ''}`;
+      const base = `${IMAGE_STYLE}\nSetting: ${setting}.${mentor}\nScene: ${page.imagePrompt}${refs.length ? '\nKeep the characters looking exactly as in the reference image.' : ''}`;
       const prompt = locked ? withLock(snap.imageLock!.text, base) : base;
       job = generateImage(prompt, refs).then((img) => {
         const url = saveMedia(story.id, `${page.id}.${extFor(img.mime)}`, img.data);

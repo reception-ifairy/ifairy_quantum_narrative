@@ -6,7 +6,9 @@ import type { Server } from 'http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startFakeAnthropic } from './fakeAnthropic';
 import { startFakeOpenAI } from './fakeOpenAI';
-import { ART_SLOTS } from '../shared/artkit';
+import { allSlots } from '../server/artkit/slots';
+
+const ART_SLOTS = allSlots();
 
 const anthropic = await startFakeAnthropic();
 const openai = await startFakeOpenAI();
@@ -80,14 +82,14 @@ describe('art kit', () => {
     expect(req.body.stream).toBe(true);
     expect(req.body.output_config.effort).toBe('high');
     expect(req.body.messages[0].content).toContain('more gingerbread');
-    expect(req.body.messages[0].content).toContain('cover-world-sympathos');
+    expect(req.body.messages[0].content).toContain('cover-virtuoso');
   });
 
   it('builds image prompts with the style bible, IGNIS sheet only where IGNIS appears', async () => {
     const { body } = await call('GET', '/api/admin/artkit');
     const p = body.kit.plan;
     const hero = composePrompt(p, ART_SLOTS.find((s) => s.id === 'ignis-hero')!);
-    const cover = composePrompt(p, ART_SLOTS.find((s) => s.id === 'cover-world-bleepworld')!);
+    const cover = composePrompt(p, ART_SLOTS.find((s) => s.id === 'cover-sir-kelvin-rachmus')!);
     expect(hero).toContain('IGNIS model sheet');
     expect(hero).toContain('transparent background');
     expect(cover).not.toContain('IGNIS model sheet');
@@ -103,7 +105,7 @@ describe('art kit', () => {
   });
 
   it('renders every slot with OpenAI using the right size and background', async () => {
-    openai.failWhen(/Prompt for cover-lab-coloratura/);
+    openai.failWhen(/Prompt for cover-virtuoso/);
     expect((await call('POST', '/api/admin/artkit/generate', {})).status).toBe(200);
     expect((await call('POST', '/api/admin/artkit/generate', {})).status).toBe(409);
     const view = await waitForRender();
@@ -111,14 +113,14 @@ describe('art kit', () => {
     const sent = (id: string) => openai.requests.find((r) => r.body.prompt.includes(`for ${id}`) || (id === 'icon-gnosis' && r.body.prompt.includes('glowing heart')))!.body;
     expect(sent('icon-mythos')).toMatchObject({ model: 'gpt-image-1', size: '1024x1024', background: 'transparent', output_format: 'png', quality: 'medium' });
     expect(sent('scene-workshop')).toMatchObject({ size: '1536x1024', background: 'opaque' });
-    expect(view.kit.assets['cover-lab-coloratura'].status).toBe('failed');
-    expect(view.kit.assets['cover-lab-coloratura'].error).toMatch(/^OpenAI: .*rejected by the safety system/);
+    expect(view.kit.assets['cover-virtuoso'].status).toBe('failed');
+    expect(view.kit.assets['cover-virtuoso'].error).toMatch(/^OpenAI: .*rejected by the safety system/);
     expect(view.kit.assets['icon-mythos'].status).toBe('done');
 
     openai.failWhen(null);
-    await call('POST', '/api/admin/artkit/generate', { slots: ['cover-lab-coloratura'] });
+    await call('POST', '/api/admin/artkit/generate', { slots: ['cover-virtuoso'] });
     const after = await waitForRender();
-    expect(after.kit.assets['cover-lab-coloratura'].status).toBe('done');
+    expect(after.kit.assets['cover-virtuoso'].status).toBe('done');
   });
 
   it('publishes to players, serves the files and the favicon / share shortcuts, and can roll back', async () => {

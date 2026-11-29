@@ -17,6 +17,8 @@ jobs:
       - run: bun install --frozen-lockfile
       - name: Typecheck
         run: bun run typecheck
+      - name: Mentor cards (schema and canon checks)
+        run: bun run cards:check
       - name: Tests (fake Anthropic API, no keys needed)
         run: bun run test
       - name: Build

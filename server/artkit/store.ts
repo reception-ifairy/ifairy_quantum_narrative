@@ -1,7 +1,8 @@
 import fs from 'fs';
 import path from 'path';
 import { DATA_DIR } from '../config';
-import { ART_SLOT_IDS, type ArtAsset, type ArtKitState } from '../../shared/artkit';
+import type { ArtAsset, ArtKitState } from '../../shared/artkit';
+import { allSlots } from './slots';
 
 const DIR = path.join(DATA_DIR, 'artkit');
 export const ART_FILES_DIR = path.join(DIR, 'files');
@@ -17,7 +18,7 @@ function load(): ArtKitState {
     /* first run */
   }
   const assets: Record<string, ArtAsset> = {};
-  for (const id of ART_SLOT_IDS) {
+  for (const { id } of allSlots()) {
     const a = saved.assets?.[id];
     // A job interrupted by a restart is not running any more.
     assets[id] = a ? { ...a, status: a.status === 'queued' || a.status === 'rendering' ? (a.url ? 'done' : 'idle') : a.status } : emptyAsset(id);

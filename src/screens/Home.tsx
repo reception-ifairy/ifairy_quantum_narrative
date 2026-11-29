@@ -4,11 +4,12 @@ import { ArrowRight, ChevronRight, Loader2, Settings2 } from 'lucide-react';
 import { SVGCharacter } from '../components/SVGCharacter';
 import { api, loadRuns, rememberRun, type WorldInfo } from '../api';
 import { navigate } from '../App';
-import { Badge, Logo, Segmented, SnowToggle, StatusDot, useToast } from '../ui';
+import { Badge, Button, Logo, Segmented, Sheet, SnowToggle, StatusDot, cx, useToast } from '../ui';
 import { StringLights } from '../components/Effects';
 import { FORCES, PHASES, type Force, type Lang, type PublicConfig } from '../../shared/types';
-import type { AdventureCard, AdventureKind } from '../../shared/universe';
-import { ago, coverStyle, KIND, PHASE } from '../meta';
+import type { AdventureCard, StoryMode } from '../../shared/universe';
+import { YEARS, type YearLabel } from '../../shared/cards';
+import { ago, coverStyle, KIND, PHASE, YEAR_LABEL } from '../meta';
 import { useArt } from '../artkit';
 
 const prefs = {
@@ -29,31 +30,29 @@ const prefs = {
 };
 
 const QUIPS = [
-  'If you can imagine it, it already exists. In one of the many worlds.',
+  'If you can explain it, it can exist. The mentors say it a lot. I say it louder.',
   'Mistakes are just new branches of reality. I collect them. Mostly my own.',
   'My mana battery is at 87%. Plenty for one portal and a small sneeze.',
-  'In Loopia I lost my keys forever. Every single morning.',
+  'Sir Kelvin Rachmus once corrected my page numbers. All of them. Alphabetically.',
   'Every question you ask grows a new star somewhere. I keep a list.',
 ];
 
 const COPY = {
-  eyebrow: '★ The iFairy Quantum Edu-Verse · cyber-magic learning · 8+',
-  title: ['Learning', 'in'] as const,
-  accent: 'many worlds.',
-  lead: 'IGNIS, a winged cyber-grimoire, opens portals into worlds where the laws of nature are different: time runs in loops, words have weight, feelings steer gravity. Explore them, then translate what you find into the science of our own world.',
+  eyebrow: '★ The iFairy Academy · cyber-magic learning · Years 1–6',
+  title: ['Learning', 'with'] as const,
+  accent: 'iFairy mentors.',
+  lead: 'IGNIS, the winged cyber-grimoire who keeps the Academy door, opens a portal to the mentor of your subject. In their realm the lesson is cybermagic: shapes turn solid when you explain them, sentences become bridges, maps redraw the land. Explore it, then translate what you find into real knowledge.',
   nameLabel: 'Your explorer name (made up, never your real one)',
   placeholder: 'e.g. Nova_Quill',
   needName: 'Choose an explorer name first.',
-  pick: 'Pick a world below to open its portal.',
+  pick: 'Pick a mentor below, then your school year and a unit.',
 };
 
-const GROUPS: { kind: AdventureKind; title: string; desc: string }[] = [
-  { kind: 'world', title: 'The Seven Worlds', desc: 'Stage by stage through the Edu-Verse: chaos, loops, heavy words, probability, living stories, fractals and feelings.' },
-  { kind: 'lab', title: 'Cyber-Magical Labs', desc: 'Single-portal experiments: tunable gravity, whispering books, ideas that float, time that rewinds, maths that sings, history you can visit.' },
-  { kind: 'homework', title: 'Homework Portal', desc: 'Stuck on a real task? Show IGNIS a photo of the page or describe it. IGNIS guides, you solve.' },
+const MODES: { value: StoryMode; label: string; desc: string }[] = [
+  { value: 'quest', label: 'Quest', desc: "Explore the mentor's realm, where this unit is cybermagic, then bring it home." },
+  { value: 'homework', label: 'Homework help', desc: 'Bring a real task: a photo of the page or your own words. The mentor guides, you solve.' },
 ];
-const badgeOf = (a: AdventureCard) => (a.kind === 'world' ? `Stage ${a.order}` : a.kind === 'lab' ? 'Lab' : 'Homework');
-const CTA: Record<AdventureKind, string> = { world: 'Open portal', lab: 'Enter the lab', homework: 'Bring a task' };
+const yearsOf = (a: AdventureCard) => YEARS.filter((y) => a.units[y]?.length);
 
 export function Home() {
   const toast = useToast();
@@ -64,6 +63,10 @@ export function Home() {
   const [lang, setLang] = useState<Lang>(() => prefs.get('ignis.lang', 'en') as Lang);
   const [hero, setHero] = useState(() => prefs.get('ignis.hero', ''));
   const [booting, setBooting] = useState<string | null>(null);
+  const [picked, setPicked] = useState<AdventureCard | null>(null);
+  const [year, setYear] = useState<YearLabel>(() => prefs.get('ignis.year', 'Y3') as YearLabel);
+  const [unitId, setUnitId] = useState('');
+  const [mode, setMode] = useState<StoryMode>('quest');
   const [quip, setQuip] = useState(0);
   const nameRef = useRef<HTMLInputElement>(null);
   const runs = loadRuns();
@@ -80,17 +83,29 @@ export function Home() {
   const info = worlds?.find((w) => w.id === 'ifairy');
   const open = (info?.adventures ?? 0) > 0;
 
-  const start = async (id: string) => {
+  /** Opens the journey sheet for a mentor, on the remembered year if they teach it. */
+  const choose = (a: AdventureCard) => {
     if (!hero.trim()) {
       nameRef.current?.focus();
       return toast(COPY.needName, 'error');
     }
+    const years = yearsOf(a);
+    const y = years.includes(year) ? year : years[0];
+    setPicked(a);
+    if (y) setYear(y);
+    setUnitId(a.units[y]?.[0]?.unitId ?? '');
+  };
+
+  const start = async () => {
+    if (!picked) return;
+    const id = picked.id;
     setBooting(id);
     prefs.set('ignis.lang', lang);
     prefs.set('ignis.hero', hero.trim());
     prefs.set('ignis.force', strongest);
+    prefs.set('ignis.year', year);
     try {
-      const story = await api.startAdventure(id, lang, hero.trim(), strongest);
+      const story = await api.startAdventure(id, lang, hero.trim(), strongest, { year, unitId: unitId || undefined, mode });
       rememberRun(story);
       navigate(`story/${story.id}`);
     } catch (e) {
@@ -241,31 +256,47 @@ export function Home() {
         <section className="pb-14">
           <div className="card p-6 max-w-2xl">
             <div className="font-serif font-bold text-xl">The portals are still closed.</div>
-            <p className="text-muted mt-2 text-sm">The Edu-Verse opens once the sysadmin connects the iFairy Universe and runs a sync: <a href="#/admin" className="underline hover:text-ink">Sysadmin → iFairy Universe → Sync now</a>, then switch the world on.</p>
+            <p className="text-muted mt-2 text-sm">The Academy opens once the sysadmin connects the iFairy Universe and the curriculum and runs a sync: <a href="#/admin" className="underline hover:text-ink">Sysadmin → iFairy Universe → Sync now</a>, then switch the Academy on.</p>
           </div>
         </section>
       )}
 
-      {GROUPS.map((g) => {
-        const list = adventures.filter((a) => a.kind === g.kind);
-        if (!list.length) return null;
-        return (
-          <section key={g.kind} className="pb-14">
-            <div className="flex flex-wrap items-end justify-between gap-3 mb-5">
-              <div>
-                <h2 className="toon-title text-3xl sm:text-4xl text-ink">{g.title}</h2>
-                <p className="text-sm text-muted mt-1">{g.desc}</p>
-              </div>
-              {g.kind !== 'homework' && <span className="eyebrow">{list.length} {g.kind === 'world' ? 'worlds' : 'labs'}</span>}
+      {adventures.length > 0 && (
+        <section className="pb-14">
+          <div className="flex flex-wrap items-end justify-between gap-3 mb-5">
+            <div>
+              <h2 className="toon-title text-3xl sm:text-4xl text-ink">The mentors</h2>
+              <p className="text-sm text-muted mt-1">One iFairy mentor per subject, each with a realm of their own. Pick one, then your school year and a unit.</p>
             </div>
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {list.map((a, i) => (
-                <TaleCover key={a.id} tale={a} badge={badgeOf(a)} cta={CTA[a.kind]} busyText="Opening the portal…" lang={lang} index={i} booting={booting} onStart={() => start(a.id)} />
-              ))}
-            </div>
-          </section>
-        );
-      })}
+            <span className="eyebrow">{adventures.length} mentors</span>
+          </div>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {adventures.map((a, i) => (
+              <TaleCover key={a.id} tale={a} badge={a.mentor.subjectLabel[lang]} cta="Meet your mentor" busyText="Opening the portal…" lang={lang} index={i} booting={booting} onStart={() => choose(a)} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      <Sheet open={!!picked} onClose={() => !booting && setPicked(null)} title={picked ? picked.mentor.name : 'Mentor'}>
+        {picked && (
+          <JourneyPicker
+            mentor={picked}
+            lang={lang}
+            year={year}
+            unitId={unitId}
+            mode={mode}
+            busy={booting === picked.id}
+            onYear={(y) => {
+              setYear(y);
+              setUnitId(picked.units[y]?.[0]?.unitId ?? '');
+            }}
+            onUnit={setUnitId}
+            onMode={setMode}
+            onStart={start}
+          />
+        )}
+      </Sheet>
 
       {runs.length > 0 && (
         <section className="pb-14">
@@ -277,7 +308,7 @@ export function Home() {
                 <a key={r.id} href={`#/story/${r.id}`} className="spotlight flex items-center gap-4 px-4 py-3 hover:bg-raised transition-colors group">
                   <span className="grid place-items-center w-11 h-11 rounded-xl text-xl shrink-0 border-[2.5px] border-outline overflow-hidden bg-cover bg-center" style={cover ? { backgroundImage: `url(${cover})` } : coverStyle(r.hue!)}>{!cover && r.emoji}</span>
                   <span className="min-w-0 flex-1">
-                    <span className="block font-serif font-semibold truncate">{r.title?.[lang] ?? r.taleId}</span>
+                    <span className="block font-serif font-semibold truncate">{r.title?.[lang] ?? r.taleId}{r.unit ? ` · ${r.unit}` : ''}</span>
                     <span className="block text-xs text-faint truncate">
                       {r.heroName} · {r.pages ?? 1} pages · {r.ending ? `ended: ${r.ending}` : 'in progress'} · {ago(r.updatedAt)}
                     </span>
@@ -291,15 +322,77 @@ export function Home() {
       )}
 
       <footer className="py-8 border-t-2 border-line text-xs font-semibold text-faint flex flex-wrap gap-x-6 gap-y-2 justify-between">
-        <span>Claude writes the journey · Gemini / OpenAI paint and speak · canon from the iFairy Universe</span>
-        <span className="font-pixel">IGNIS // Quantum Edu-Verse v6.0 · cozy workshop</span>
+        <span>Claude writes the journey · Gemini / OpenAI paint and speak · canon from the iFairy Universe · units from curriculum.ifairy.co.uk</span>
+        <span className="font-pixel">IGNIS // iFairy Academy v7.0 · cozy workshop</span>
       </footer>
     </div>
     </>
   );
 }
 
-type CoverCard = Pick<AdventureCard, 'id' | 'emoji' | 'hue' | 'title' | 'tagline'>;
+type CoverCard = Pick<AdventureCard, 'id' | 'emoji' | 'hue' | 'title' | 'tagline'> & { mentor?: AdventureCard['mentor'] };
+
+/** The journey sheet: school year, unit and mode for one mentor. */
+function JourneyPicker({ mentor: m, lang, year, unitId, mode, busy, onYear, onUnit, onMode, onStart }: {
+  mentor: AdventureCard; lang: Lang; year: YearLabel; unitId: string; mode: StoryMode; busy: boolean;
+  onYear: (y: YearLabel) => void; onUnit: (id: string) => void; onMode: (m: StoryMode) => void; onStart: () => void;
+}) {
+  const art = useArt();
+  const portrait = art.src(`portrait-${m.id}`);
+  const years = yearsOf(m);
+  const units = m.units[year] ?? [];
+  return (
+    <div className="space-y-5">
+      <div className="flex gap-4 items-center">
+        <span className="grid place-items-center w-20 h-20 shrink-0 rounded-full border-[3px] border-outline text-4xl overflow-hidden" style={portrait ? undefined : coverStyle(m.hue)}>
+          {portrait ? <img src={portrait} alt={art.alt(`portrait-${m.id}`)} className="w-full h-full object-contain" /> : m.emoji}
+        </span>
+        <div className="min-w-0">
+          <div className="font-serif font-bold text-lg leading-tight">{m.mentor.title[lang]}</div>
+          <div className="text-sm text-muted">{m.mentor.subjectLabel[lang]} · {m.mentor.domain[lang]}</div>
+        </div>
+      </div>
+      <p className="text-[15px] text-muted">{m.tagline[lang]}</p>
+      {years.length ? (
+        <>
+          <div>
+            <div className="eyebrow mb-1.5">Your school year</div>
+            <div className="flex flex-wrap gap-2">
+              {years.map((y) => (
+                <button key={y} type="button" onClick={() => onYear(y)} className={cx('rounded-xl border-[2.5px] border-outline px-3 h-9 text-sm font-semibold transition-colors', y === year ? 'bg-gold text-outline' : 'bg-raised hover:bg-surface')}>
+                  {YEAR_LABEL[y]}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <div className="eyebrow mb-1.5">Unit</div>
+            <ul className="space-y-2" role="radiogroup" aria-label="Unit">
+              {units.map((u) => (
+                <li key={u.unitId}>
+                  <button type="button" role="radio" aria-checked={u.unitId === unitId} onClick={() => onUnit(u.unitId)} className={cx('w-full text-left rounded-xl border-[2.5px] px-3 py-2 transition-colors', u.unitId === unitId ? 'border-outline bg-gold/30' : 'border-line hover:border-outline')}>
+                    <span className="block font-serif font-semibold">{u.title}</span>
+                    <span className="block text-xs text-muted mt-0.5">{u.summary}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div>
+            <div className="eyebrow mb-1.5">How to play</div>
+            <Segmented<StoryMode> label="How to play" value={mode} onChange={onMode} options={MODES.map((x) => ({ value: x.value, label: x.label }))} />
+            <p className="text-xs text-muted mt-1.5">{MODES.find((x) => x.value === mode)?.desc}</p>
+          </div>
+          <Button variant="primary" size="lg" className="w-full" disabled={busy || !unitId} onClick={onStart}>
+            {busy ? <><Loader2 size={16} className="animate-spin" /> Opening the portal…</> : <>Open the portal <ArrowRight size={16} /></>}
+          </Button>
+        </>
+      ) : (
+        <p className="text-sm text-muted">This mentor has no units synced yet. Ask the sysadmin to run a sync.</p>
+      )}
+    </div>
+  );
+}
 
 /** A world card that tilts toward the cursor, with a glowing rim and a floating emblem. */
 function TaleCover({ tale: t, badge, cta = 'Open portal', busyText = 'Opening the portal…', lang, index, booting, onStart }: { tale: CoverCard; badge: string; cta?: string; busyText?: string; lang: Lang; index: number; booting: string | null; onStart: () => void }) {

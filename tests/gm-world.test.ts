@@ -6,6 +6,7 @@ import type { Server } from 'http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startFakeAnthropic, toolUse } from './fakeAnthropic';
 import { ifairyPage, startFakeUniverse, UNIVERSE_KEY } from './fakeUniverse';
+import { unitId } from './fakeCurriculum';
 
 const fake = await startFakeAnthropic();
 const fakeU = await startFakeUniverse();
@@ -49,9 +50,9 @@ const call = async (method: string, url: string, body?: unknown) => {
 };
 const gmPage = (over: Record<string, unknown> = {}) => {
   const { stat_changes: _s, inventory_add: _a, inventory_remove: _r, ...rest } = ifairyPage();
-  return { ...rest, choices: [{ label: 'Map the maze between loops', kind: 'logos', risk: 'safe' }, { label: 'Ask the Loopkeeper how it feels', kind: 'gnosis', risk: 'safe' }], ...over };
+  return { ...rest, choices: [{ label: 'Map the maze between loops', kind: 'logos', risk: 'safe' }, { label: 'Ask the Numera how it feels', kind: 'gnosis', risk: 'safe' }], ...over };
 };
-const SECRET = 'not a trap but a practice room';
+const SECRET = 'a little gate between 0 and 1';
 const userText = (r: any) => JSON.stringify(r.body.messages.at(-1).content);
 const current = async (id: string) => {
   const s = (await call('GET', `/api/story/${id}`)).body;
@@ -77,18 +78,19 @@ describe('quest kernel', () => {
 });
 
 describe('NPC cards', () => {
-  it('come from the canon and the cast; secrets stay out of the prompt', () => {
-    const snap = getSnapshot('world-loopia')!;
+  it("come from the canon and the mentor's assistants; secrets stay out of the prompt", () => {
+    const snap = getSnapshot('sir-kelvin-rachmus')!;
     const ids = snap.npcs!.map((n) => n.id);
-    expect(ids).toEqual(expect.arrayContaining(['loopkeeper', 'crow-again', 'quaeron', 'iridia', 'numerix', 'chronica']));
-    expect(ids).toHaveLength(2 + 12 + 4);
+    expect(ids).toEqual(expect.arrayContaining(['numera', 'problemus', 'quaeron', 'iridia', 'numerix', 'chronica']));
+    expect(ids).toHaveLength(5 + 12 + 4);
     expect(snap.npcs!.find((n) => n.id === 'quaeron')!.role).toMatch(/Tinkermaster of the District of Wisdom \(Logos\)/);
-    expect(snap.npcs!.find((n) => n.id === 'loopkeeper')).toMatchObject({ name: 'Loopkeeper', secret: { id: 'S1', trust: 2 } });
-    const prompt = ifairySystemPrompt(snap, 'en', 12, true);
+    expect(snap.npcs!.find((n) => n.id === 'numera')).toMatchObject({ name: 'Numera', secret: { id: 'S1', trust: 2 } });
+    const journey = { year: 'Y3', unitId: unitId('mathematics', 'Y3', 1), mode: 'quest' } as const;
+    const prompt = ifairySystemPrompt(snap, 'en', 12, true, journey);
     expect(prompt).toContain('# NPC cards');
     expect(prompt).toContain('- quaeron: Quaeron');
     expect(prompt).not.toContain(SECRET);
-    expect(ifairySystemPrompt(snap, 'en', 12, false)).not.toContain('# NPC cards');
+    expect(ifairySystemPrompt(snap, 'en', 12, false, journey)).not.toContain('# NPC cards');
   });
 });
 
@@ -96,15 +98,15 @@ describe('a Game Master story with NPCs, quest and world', () => {
   let id = '';
 
   it('starts with the quest skeleton, clocks and a hidden starting state', async () => {
-    fake.enqueue(gmPage({ scene: { location: 'The Maze Garden', present: ['the Loopkeeper'] } }));
-    const res = await call('POST', '/api/story', { world: 'ifairy', adventureId: 'world-loopia', lang: 'en', heroName: 'Nova', strongest: 'gnosis' });
+    fake.enqueue(gmPage({ scene: { location: 'The Maze Garden', present: ['Numera'] } }));
+    const res = await call('POST', '/api/story', { world: 'ifairy', adventureId: 'sir-kelvin-rachmus', lang: 'en', heroName: 'Nova', strongest: 'gnosis' });
     id = res.body.id;
     const root = res.body.pages[res.body.currentPageId];
     expect(res.body.gmStart).toBeUndefined();
     expect(root.gm.state.quest[0]).toMatchObject({ id: 'portal', status: 'active' });
     expect(root.gm.state.world).toMatchObject({ day: 1, segment: 0 });
     expect(root.gm.state.world.clocks.map((c: any) => c.id)).toEqual(['wobble', 'portal']);
-    expect(root.gm.state.npcs.loopkeeper.met).toBe(true); // named in the scene
+    expect(root.gm.state.npcs.numera.met).toBe(true); // named in the scene
     expect(userText(fake.requests.at(-1)!)).toContain('[active] portal');
     expect(userText(fake.requests.at(-1)!)).toContain('holds secret S1 (trust 2)');
   });
@@ -112,11 +114,11 @@ describe('a Game Master story with NPCs, quest and world', () => {
   it('builds trust step by step and keeps the secret until it is earned', async () => {
     const res = await act(id,
       toolUse(
-        ['get_npc', { npc_id: 'loopkeeper' }],
-        ['update_relationship', { npc_id: 'loopkeeper', axis: 'trust', delta: 1, cause: 'listened' }],
-        ['update_relationship', { npc_id: 'loopkeeper', axis: 'trust', delta: 1, cause: 'again' }],
-        ['npc_remember', { npc_id: 'loopkeeper', memory: 'The explorer listened patiently.', salience: '2' }],
-        ['reveal_secret', { npc_id: 'loopkeeper' }],
+        ['get_npc', { npc_id: 'numera' }],
+        ['update_relationship', { npc_id: 'numera', axis: 'trust', delta: 1, cause: 'listened' }],
+        ['update_relationship', { npc_id: 'numera', axis: 'trust', delta: 1, cause: 'again' }],
+        ['npc_remember', { npc_id: 'numera', memory: 'The explorer listened patiently.', salience: '2' }],
+        ['reveal_secret', { npc_id: 'numera' }],
       ),
       gmPage(),
     );
@@ -124,21 +126,21 @@ describe('a Game Master story with NPCs, quest and world', () => {
     const results = fake.requests.at(-1)!.body.messages.at(-1).content;
     expect(results[2].content).toMatch(/already changed this page/);
     expect(results[4].content).toMatch(/Not yet: .* trust is 1/);
-    const npc = res.body.page.gm.state.npcs.loopkeeper;
+    const npc = res.body.page.gm.state.npcs.numera;
     expect(npc).toMatchObject({ trust: 1, revealed: [] });
     expect(npc.memories[0].text).toBe('The explorer listened patiently.');
     // The secret's text has never been sent to the model.
     expect(fake.requests.some((r) => JSON.stringify(r.body).includes(SECRET))).toBe(false);
 
     const next = await act(id,
-      toolUse(['update_relationship', { npc_id: 'loopkeeper', axis: 'trust', delta: 1, cause: 'kept a promise' }]),
-      toolUse(['reveal_secret', { npc_id: 'loopkeeper' }], ['roll_check', { approach: 'gnosis', risk: 'standard', intent: 'reassure them', helper_npc: 'loopkeeper' }]),
+      toolUse(['update_relationship', { npc_id: 'numera', axis: 'trust', delta: 1, cause: 'kept a promise' }]),
+      toolUse(['reveal_secret', { npc_id: 'numera' }], ['roll_check', { approach: 'gnosis', risk: 'standard', intent: 'reassure them', helper_npc: 'numera' }]),
       gmPage(),
     );
     const out = fake.requests.at(-1)!.body.messages.at(-1).content;
     expect(out[0].content).toContain(SECRET);
-    expect(next.body.page.gm.state.npcs.loopkeeper.revealed).toEqual(['S1']);
-    expect(next.body.page.gm.rolls[0].mods.map((m: any) => m.label)).toContain('help from Loopkeeper');
+    expect(next.body.page.gm.state.npcs.numera.revealed).toEqual(['S1']);
+    expect(next.body.page.gm.rolls[0].mods.map((m: any) => m.label)).toContain('help from Numera');
   });
 
   it('moves the quest, plants a consequence that comes due, and runs the clock and rumours', async () => {
@@ -180,11 +182,11 @@ describe('a Game Master story with NPCs, quest and world', () => {
   });
 });
 
-describe('the Seven Worlds as a path', () => {
-  it('continues with the next stage, carrying bonds, facts, items and the learning style', async () => {
+describe('a course as a path', () => {
+  it('continues with the next unit, carrying bonds, facts, items and the learning style', async () => {
     config.saveConfig({ ...config.getConfig(), story: { ...config.getConfig().story, maxDepth: 4 } });
     fake.enqueue(gmPage());
-    const start = await call('POST', '/api/story', { world: 'ifairy', adventureId: 'world-bleepworld', lang: 'en', heroName: 'Nova', strongest: 'mythos' });
+    const start = await call('POST', '/api/story', { world: 'ifairy', adventureId: 'profesor-verbatim', lang: 'en', heroName: 'Nova', strongest: 'mythos', year: 'Y2', unitId: unitId('english', 'Y2', 2) });
     const id = start.body.id;
     await act(id, toolUse(['grant_item', { name: 'a jar of quiet', reason: 'kept' }], ['update_relationship', { npc_id: 'chronica', axis: 'affinity', delta: 1, cause: 'shared a story' }], ['update_quest', { node_id: 'portal', status: 'done', into: null }]), gmPage());
     await act(id, toolUse(['update_quest', { node_id: 'experiment', status: 'done', into: null }], ['update_quest', { node_id: 'pattern', status: 'done', into: null }], ['update_quest', { node_id: 'translate', status: 'done', into: null }]), gmPage());
@@ -195,7 +197,9 @@ describe('the Seven Worlds as a path', () => {
     fake.enqueue(gmPage());
     const next = await call('POST', `/api/story/${id}/next-chapter`);
     expect(next.status).toBe(200);
-    expect(next.body.adventure.id).toBe('world-loopia');
+    // The last unit of Year 2 leads on to the first of Year 3, with the same mentor.
+    expect(next.body.adventure.id).toBe('profesor-verbatim');
+    expect(next.body).toMatchObject({ year: 'Y3', unitId: unitId('english', 'Y3', 1), mode: 'quest' });
     expect(next.body.campaign).toEqual({ fromStoryId: id, chapter: 2 });
     expect(next.body.style).toBe('mythos');
     const root = next.body.pages[next.body.currentPageId];
@@ -204,12 +208,12 @@ describe('the Seven Worlds as a path', () => {
     expect(root.gm.state.npcs.chronica.affinity).toBe(1);
     expect(root.gm.state.quest[0]).toMatchObject({ id: 'portal', status: 'active' });
     expect((await call('GET', `/api/admin/story/${next.body.id}/audit`)).body.problems).toEqual([]);
-    expect((await call('POST', `/api/story/${next.body.id}/next-chapter`)).status).toBe(409); // stage 2 has not ended
+    expect((await call('POST', `/api/story/${next.body.id}/next-chapter`)).status).toBe(409); // this unit has not ended
   });
 
-  it('does not continue a lab as a path', async () => {
+  it('does not continue homework help as a path', async () => {
     fake.enqueue(gmPage());
-    const lab = await call('POST', '/api/story', { world: 'ifairy', adventureId: 'lab-gravi-lab', lang: 'en', heroName: 'Nova' });
+    const lab = await call('POST', '/api/story', { world: 'ifairy', adventureId: 'fabricatus', lang: 'en', heroName: 'Nova', mode: 'homework' });
     expect((await call('POST', `/api/story/${lab.body.id}/next-chapter`)).status).toBe(400);
   });
 });

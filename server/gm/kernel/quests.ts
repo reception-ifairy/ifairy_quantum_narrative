@@ -4,10 +4,10 @@ import type { Clock, QuestNode } from '../../../shared/gm';
 /** Quest skeletons per learning arc (the 3-phase model, the homework scaffold): nudges, never rails. */
 const TEMPLATES: Record<AdventureStructure, { id: string; title: string; climax?: boolean }[]> = {
   'three-phase': [
-    { id: 'portal', title: 'Step through the portal and notice what is strange' },
-    { id: 'experiment', title: "Test the world's law: poke it, prod it, try it" },
-    { id: 'pattern', title: 'Work out how the law works, and why it differs from home' },
-    { id: 'translate', title: "Translate the law into our world's science", climax: true },
+    { id: 'portal', title: "Step through the portal into the mentor's realm and notice what is strange" },
+    { id: 'experiment', title: "Test the realm's law: poke it, prod it, try it" },
+    { id: 'pattern', title: "Work out how the law works: the unit's big idea in action" },
+    { id: 'translate', title: "Translate it into our world's real knowledge", climax: true },
     { id: 'make', title: 'Make it yours: a field guide entry, a drawing or a song' },
   ],
   homework: [
@@ -20,8 +20,8 @@ const TEMPLATES: Record<AdventureStructure, { id: string; title: string; climax?
 };
 
 const CLOCKS: Record<AdventureStructure, Clock[]> = {
-  'three-phase': [{ id: 'wobble', label: "The world's law wobbles out of tune", value: 0, max: 6 }, { id: 'portal', label: 'The portal home flickers', value: 0, max: 6 }],
-  homework: [{ id: 'lantern', label: 'The Puzzle-Lantern dims', value: 0, max: 6 }],
+  'three-phase': [{ id: 'wobble', label: "The realm's law wobbles out of tune", value: 0, max: 6 }, { id: 'portal', label: 'The portal home flickers', value: 0, max: 6 }],
+  homework: [{ id: 'lantern', label: "The mentor's puzzle-lantern dims", value: 0, max: 6 }],
 };
 
 export const questFor = (s: AdventureStructure): QuestNode[] => TEMPLATES[s].map((n, i) => ({ ...n, status: i === 0 ? 'active' : 'locked' }));

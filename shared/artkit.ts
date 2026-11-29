@@ -19,22 +19,38 @@ export interface ArtSlot {
   transparent: boolean;
 }
 
-/** One cover per Edu-Verse world; ids match the world ids, so `cover-<world id>` finds it. */
-const WORLD_COVERS: [string, string, string][] = [
-  ['world-bleepworld', 'BleepWorld', 'a candy-coloured chaos landscape where floating objects, musical notes and shapes blink in and out at random, a small explorer stacking a neat glowing pile of sorted things'],
-  ['world-loopia', 'Loopia', 'a garden maze under a sky with a giant gentle clock, glowing footprints from earlier loops on the paths, a patient clockwork tortoise and a rooster'],
-  ['world-textosfera', 'Textosfera', 'a city of shimmering letters where sentences form bridges and towers, a heavy dark word-cloud drifting over glowing word-brick houses'],
-  ['world-probabilion', 'Probabilion', 'a meadow under shimmering rainbow probability waves rising from planted seeds, some waves bright and tall, others faint, a wobbly wave-creature professor'],
-  ['world-narramagia', 'Narramagia', 'a landscape drawing itself into being from glowing ink lines that flow from a giant feather quill, half-drawn mountains and a half-written castle'],
-  ['world-fraktalia', 'Fraktalia', 'fern-shaped trees made of smaller ferns, a dewdrop holding a tiny galaxy, branching lightning mirrored in crystal paths'],
-  ['world-sympathos', 'Sympathos', 'a soft pastel valley where flowers bloom and float upward around a happy cloud-sheep, a distant path turning gently steep under a small grey cloud'],
-  ['lab-gravi-lab', 'The Gravi-Lab', 'a bright round laboratory with a giant gravity dial, objects floating at different heights, small moons orbiting a glowing gravity well'],
-  ['lab-whispering-tomes', 'The Curved Reading Room', 'a cosy circular library whose floor and shelves curve upward like the inside of a wave, books fluttering like birds'],
-  ['lab-levitas', 'Levitas', 'a sky archipelago of floating islands, ideas drawn as glowing balloons lifting a little explorer, a sulking shiny pebble below'],
-  ['lab-rewind-realm', 'The Rewind Realm', 'a little town where rain falls upward and spilled milk leaps back into a cup, a long line of dominoes standing back up'],
-  ['lab-coloratura', 'Coloratura', 'a concert hall of floating colour waves and glowing musical notes arranged like fraction bars, a conductor whose baton splits into equal parts'],
-  ['lab-chrono-voyages', 'Chrono-Voyages', 'a softly glowing holographic reconstruction of a historical hall with translucent people of the past and documents unfolding layers of light'],
-  ['homework-portal', 'The Homework Portal', 'a cosy desk under a warm lamp where a homework page glows and opens into a small portal world, pencils floating like little rockets'],
+/** What a mentor's two slots are drawn from: their card's look and realm. */
+export interface MentorArt {
+  id: string;
+  name: string;
+  realm: string;
+  look: string;
+  art: string;
+}
+
+/**
+ * Two slots per mentor card: a portrait (`portrait-<card id>`) and a realm cover (`cover-<card id>`).
+ * Built from the cards on the server, so a new card brings its slots with it.
+ */
+export const mentorSlots = (m: MentorArt): ArtSlot[] => [
+  {
+    id: `portrait-${m.id}`,
+    group: 'character',
+    label: `Mentor: ${m.name}`,
+    brief: `${m.name}, an iFairy mentor of the Academy, in a friendly welcoming pose, waist up, facing the viewer: ${m.look}`,
+    usedIn: 'Mentor card on the home screen (about 160 px) and the narrator avatar in the reader (about 90 px).',
+    size: '1024x1024',
+    transparent: true,
+  },
+  {
+    id: `cover-${m.id}`,
+    group: 'cover',
+    label: `Realm: ${m.realm}`,
+    brief: `Storybook cover scene of ${m.realm}, the realm of ${m.name}: ${m.art}. No characters in the foreground; one clear focal idea, readable when cropped to a wide strip.`,
+    usedIn: 'Mentor card header (wide strip, about 360x160 crop), saved-run thumbnails, the reader header and the empty illustration frame.',
+    size: '1536x1024',
+    transparent: false,
+  },
 ];
 
 const FORCE_ICONS: [string, string, string][] = [
@@ -50,13 +66,14 @@ const ENDINGS: [string, string, string][] = [
   ['secret', 'Secret discovery', 'a keyhole-shaped portal with a tiny glowing key and sparkles'],
 ];
 
-export const ART_SLOTS: ArtSlot[] = [
+/** The slots every kit has; the mentors' slots are added on the server (server/artkit/slots.ts). */
+export const BASE_SLOTS: ArtSlot[] = [
   {
     id: 'scene-workshop',
     group: 'scene',
     label: 'Workshop backdrop',
     brief:
-      "IGNIS's cozy cyber-magic workshop at night: timber beams, a stone fireplace, shelves of glowing grimoires and gadgets, fairy-light garlands, a frosty window with falling snow, and a shimmering round portal in the far wall with a glimpse of a strange world. Leave the left half calm and darker so a headline can sit over it.",
+      "IGNIS's cozy cyber-magic workshop at night, the entrance hall of the iFairy Academy: timber beams, a stone fireplace, shelves of glowing grimoires and gadgets, fairy-light garlands, a frosty window with falling snow, and a shimmering round portal in the far wall with a glimpse of a strange world. Leave the left half calm and darker so a headline can sit over it.",
     usedIn: 'Full-width background behind the home screen hero, dimmed under the text.',
     size: '1536x1024',
     transparent: false,
@@ -79,15 +96,6 @@ export const ART_SLOTS: ArtSlot[] = [
     size: '1024x1024',
     transparent: true,
   },
-  ...WORLD_COVERS.map(([id, title, scene]) => ({
-    id: `cover-${id}`,
-    group: 'cover' as const,
-    label: `Cover: ${title}`,
-    brief: `Storybook cover scene for the Edu-Verse world "${title}": ${scene}. One clear focal idea, readable when cropped to a wide strip.`,
-    usedIn: 'World card header (wide strip, about 360x160 crop), saved-run thumbnails, the reader header and the empty illustration frame.',
-    size: '1536x1024' as ArtSize,
-    transparent: false,
-  })),
   ...FORCE_ICONS.map(([id, label, scene]) => ({
     id: `icon-${id}`,
     group: 'icon' as const,
@@ -119,15 +127,13 @@ export const ART_SLOTS: ArtSlot[] = [
     id: 'brand-share',
     group: 'brand',
     label: 'Share card',
-    brief: 'A wide social share image: IGNIS flying out of a shimmering portal, with little glimpses of strange worlds (probability waves, a fractal fern, floating letters) around it, and the words "Quantum Edu-Verse" in chunky cartoon lettering.',
+    brief: 'A wide social share image: IGNIS flying out of a shimmering portal into the iFairy Academy, with little glimpses of the mentors\' realms (floating letters, glowing geometry, a living map, musical notes) around it, and the words "iFairy Academy" in chunky cartoon lettering.',
     usedIn: 'Link preview image (og:image) when the game is shared.',
     size: '1536x1024',
     transparent: false,
   },
 ];
 
-export const ART_SLOT_IDS = ART_SLOTS.map((s) => s.id);
-export const getSlot = (id: string) => ART_SLOTS.find((s) => s.id === id);
 
 /** Published kit as the frontend sees it: slot id → image URL. */
 export interface PublicArtKit {

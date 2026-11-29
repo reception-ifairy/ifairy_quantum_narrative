@@ -1,9 +1,10 @@
-import type { AdventureCard, AdventureSnapshot } from './universe';
+import type { AdventureCard, AdventureSnapshot, StoryMode } from './universe';
+import type { YearLabel } from './cards';
 import type { GmState, PageGm } from './gm';
 
 export type Lang = 'en' | 'pl';
 export type Mood = 'neutral' | 'smug' | 'annoyed' | 'panic' | 'sincere' | 'hyped';
-/** The one world the game plays: the iFairy Quantum Edu-Verse. Stories from retired worlds are archived. */
+/** The one world the game plays: the iFairy Academy. Stories from retired worlds are archived. */
 export type World = 'ifairy';
 /**
  * The four Archetypal forces of the iFairy canon. In the Edu-Verse they are also the four ways of
@@ -80,7 +81,7 @@ export interface LoreRef {
 
 export interface Story {
   id: string;
-  /** The Edu-Verse world id (the field name predates the Edu-Verse). */
+  /** The mentor's card id (the field name predates the Academy). */
   taleId: string;
   lang: Lang;
   heroName: string;
@@ -92,8 +93,14 @@ export interface Story {
   updatedAt: number;
   /** Absent on stories of the retired Grimm Protocol world. */
   world?: World;
-  /** The world as synced, pinned at start so a re-sync never changes a running story. */
+  /** The mentor as synced, pinned at start so a re-sync never changes a running story. */
   adventure?: AdventureSnapshot;
+  /** The school year the journey is pitched at; pinned at start. */
+  year?: YearLabel;
+  /** The curriculum unit the journey teaches; pinned at start. */
+  unitId?: string;
+  /** A quest through the mentor's realm, or help with a real homework task; pinned at start. */
+  mode?: StoryMode;
   /** Pinned at start so the system prompt stays the same for the whole story. */
   maxDepth?: number;
   /** How the explorer likes to learn, chosen on the home screen; pinned at start. */
@@ -106,12 +113,16 @@ export interface Story {
   gmCommit?: string;
   /** Server only: the Game Master state the first page started from (quest, clocks, carried-over bonds). */
   gmStart?: GmState;
-  /** The Seven Worlds as a path: the stage this story continues. */
+  /** A course as a path: the story this one continues with the next unit, and its place on the path. */
   campaign?: { fromStoryId: string; chapter: number };
 }
 
-/** A story as the browser sees it: the pinned world is reduced to its card, the dice seed removed. */
-export type PublicStory = Omit<Story, 'adventure' | 'gmSecret' | 'gmStart'> & { adventure?: AdventureCard };
+/** A story as the browser sees it: the pinned mentor is reduced to their card, the dice seed removed. */
+export type PublicStory = Omit<Story, 'adventure' | 'gmSecret' | 'gmStart'> & {
+  adventure?: AdventureCard;
+  /** The unit being taught and the one that follows on the course, if any. */
+  unit?: { title: string; year: YearLabel; next: { unitId: string; title: string; year: YearLabel } | null };
+};
 
 export interface PublicConfig {
   storyReady: boolean;

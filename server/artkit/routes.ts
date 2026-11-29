@@ -6,7 +6,8 @@ import { StoryError } from '../story/engine';
 import { planArtKit } from './planner';
 import { publishKit, startGeneration, unpublishKit } from './generator';
 import { ART_FILES_DIR, getKit, saveKit } from './store';
-import { ART_SLOTS, getSlot, type PublicArtKit } from '../../shared/artkit';
+import type { PublicArtKit } from '../../shared/artkit';
+import { allSlots, getSlot } from './slots';
 
 const EMPTY: PublicArtKit = { version: 0, assets: {}, alt: {} };
 
@@ -35,7 +36,7 @@ function fail(res: Response, e: unknown) {
 
 /** Admin view: slots, working kit, render settings and what a full render will cost in images. */
 const view = () => ({
-  slots: ART_SLOTS,
+  slots: allSlots(),
   kit: getKit(),
   settings: getConfig().artkit,
   ready: { anthropic: !!getKey('anthropic'), openai: !!getKey('openai') },
@@ -77,7 +78,7 @@ artkitAdmin.put('/plan/:slot', (req, res) => {
 
 artkitAdmin.post('/generate', (req, res) => {
   try {
-    const { slots } = z.object({ slots: z.array(z.string()).max(ART_SLOTS.length).optional() }).parse(req.body ?? {});
+    const { slots } = z.object({ slots: z.array(z.string()).max(200).optional() }).parse(req.body ?? {});
     startGeneration(slots);
     res.json(view());
   } catch (e) {

@@ -1,6 +1,6 @@
 import type { ChoiceKind, EndingType, Phase } from '../shared/types';
 
-/** The four forces, which in the Edu-Verse are also the four ways of learning. */
+/** The four forces, which in the Academy are also the four ways of learning. */
 export const KIND: Record<ChoiceKind | 'custom', { label: string; color: string; learn: string }> = {
   logos: { label: 'Logos', color: 'var(--color-logos)', learn: 'patterns & reasoning' },
   mythos: { label: 'Mythos', color: 'var(--color-mythos)', learn: 'stories & time' },
@@ -11,28 +11,31 @@ export const KIND: Record<ChoiceKind | 'custom', { label: string; color: string;
 
 /** Words the reader shows: who narrates, what the meters mean, how endings are named. */
 export const TEXT = {
-  narrator: 'IGNIS',
-  writing: 'IGNIS is writing page',
+  narrator: 'Your mentor',
+  writing: 'Your mentor is writing page',
   busy: 'Tuning the portal to your idea…',
   customKind: 'Your own words',
   meters: { chaos: 'Dissonance', karma: 'Harmony', mana: 'Etherium' },
-  emptyInventory: 'Nothing yet. Every world hands you something.',
+  emptyInventory: 'Nothing yet. Every realm hands you something.',
 } as const;
 
 export const ENDING: Record<EndingType, { label: string; tone: 'ok' | 'warn' | 'danger' | 'ember' }> = {
-  canon: { label: 'World understood', tone: 'ok' },
+  canon: { label: 'Idea understood', tone: 'ok' },
   subverted: { label: 'Your own world-model', tone: 'ember' },
   secret: { label: 'Secret discovery', tone: 'warn' },
 };
 /** Pages from stories saved before an ending type existed fall back to this. */
 export const endingOf = (type: string) => ENDING[type as EndingType] ?? ENDING.canon;
 
-/** The 3-phase model of learning in the multi-verse. */
+/** The 3-phase model of learning in the Academy. */
 export const PHASE: Record<Phase, { n: string; label: string; desc: string }> = {
-  entry: { n: 'I', label: 'Enter', desc: 'Step into a world whose laws are different, and test them.' },
-  translation: { n: 'II', label: 'Translate', desc: 'Map the strange law onto the science of our world.' },
-  personalisation: { n: 'III', label: 'Make it yours', desc: 'IGNIS adapts to how you learn; you build your own model.' },
+  entry: { n: 'I', label: 'Enter', desc: "Step into your mentor's realm, where the lesson's big idea is cybermagic, and test it." },
+  translation: { n: 'II', label: 'Translate', desc: 'Map what you saw onto the real knowledge of our world.' },
+  personalisation: { n: 'III', label: 'Make it yours', desc: 'Your mentor adapts to how you learn; you build your own model.' },
 };
+
+/** School years as the home screen names them. */
+export const YEAR_LABEL: Record<string, string> = { Y1: 'Year 1', Y2: 'Year 2', Y3: 'Year 3', Y4: 'Year 4', Y5: 'Year 5', Y6: 'Year 6' };
 
 export function ago(ts: number) {
   const s = Math.round((Date.now() - ts) / 1000);

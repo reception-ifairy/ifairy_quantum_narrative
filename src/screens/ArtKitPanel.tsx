@@ -8,7 +8,7 @@ import type { ArtAsset, ArtGroup, ArtSlot } from '../../shared/artkit';
 
 const GROUPS: { id: ArtGroup; label: string }[] = [
   { id: 'scene', label: 'Scene' },
-  { id: 'character', label: 'IGNIS' },
+  { id: 'character', label: 'IGNIS & mentors' },
   { id: 'cover', label: 'Tale covers' },
   { id: 'icon', label: 'Choice icons' },
   { id: 'badge', label: 'Ending badges' },
@@ -236,7 +236,7 @@ export function ArtKitPanel({
       <div className="card p-5">
         <StepTitle n={3} title="Publish to players" icon={<Rocket size={18} />} />
         <p className="text-sm text-muted mt-1">
-          Every ready image goes live: home backdrop and IGNIS, tale covers, choice icons, ending badges, logo, favicon and share card. Slots without an image keep the built-in look.
+          Every ready image goes live: home backdrop, IGNIS, mentor portraits, realm covers, choice icons, ending badges, logo, favicon and share card. Slots without an image keep the built-in look.
         </p>
         <div className="flex flex-wrap gap-2 mt-3">
           <Button variant="primary" disabled={!done || kit.running} onClick={() => run(() => client.artkit.publish(), 'Art kit is live.').then(refreshArtKit)}>

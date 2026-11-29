@@ -46,20 +46,20 @@ const call = async (method: string, url: string, body?: unknown, headers: Record
   });
   return { status: res.status, body: await res.json().catch(() => null) };
 };
-const begin = (adventureId = 'world-bleepworld', over: Record<string, unknown> = {}) =>
+const begin = (adventureId = 'sir-kelvin-rachmus', over: Record<string, unknown> = {}) =>
   call('POST', '/api/story', { world: 'ifairy', adventureId, lang: 'en', heroName: 'Nova', ...over });
 
 describe('public API', () => {
-  it('reports health, the Edu-Verse and which modalities are live', async () => {
+  it('reports health, the Academy and which modalities are live', async () => {
     expect((await call('GET', '/api/health')).body.ok).toBe(true);
     expect((await call('GET', '/api/tales')).status).toBe(404);
     const worlds = (await call('GET', '/api/worlds')).body;
-    expect(worlds).toEqual([{ id: 'ifairy', ready: true, adventures: 14, canonVersion: '2.2.0-EN', gm: false }]);
+    expect(worlds).toEqual([{ id: 'ifairy', ready: true, adventures: 12, canonVersion: '2.2.0-EN', gm: false }]);
     expect((await call('GET', '/api/config')).body).toEqual({ storyReady: true, image: false, tts: 'browser', vision: true });
   });
 
   it('plays a journey: start, choose, fork from an earlier page', async () => {
-    const start = await begin('world-bleepworld', { lang: 'pl', strongest: 'phantasia' });
+    const start = await begin('sir-kelvin-rachmus', { lang: 'pl', strongest: 'phantasia' });
     expect(start.status).toBe(200);
     const story = start.body;
     expect(story.style).toBe('phantasia');
@@ -74,7 +74,7 @@ describe('public API', () => {
     expect(req.body.output_config.format.type).toBe('json_schema');
     expect(req.body.system[0].cache_control).toEqual({ type: 'ephemeral' });
     expect(req.body.system[0].text).toContain('Polish');
-    expect(req.body.system[0].text).toContain('You are IGNIS, the winged cyber-grimoire');
+    expect(req.body.system[0].text).toContain('You are Sir Kelvin Rachmus, Knight of the Equation');
 
     const step = await call('POST', `/api/story/${story.id}/act`, { pageId: root.id, choiceId: root.choices[1].id });
     expect(step.status).toBe(200);
@@ -90,10 +90,10 @@ describe('public API', () => {
   });
 
   it('rejects bad input with clear errors', async () => {
-    const { body: story } = await begin('lab-levitas');
+    const { body: story } = await begin('lumina');
     const pageId = story.currentPageId;
     expect((await begin('nope')).status).toBe(404);
-    expect((await begin('world-loopia', { heroName: '' })).body.error).toMatch(/explorer name/);
+    expect((await begin('profesor-verbatim', { heroName: '' })).body.error).toMatch(/explorer name/);
     expect((await call('POST', `/api/story/${story.id}/act`, { pageId, choiceId: 'missing' })).status).toBe(400);
     expect((await call('POST', `/api/story/${story.id}/act`, { pageId })).status).toBe(400);
     expect((await call('POST', `/api/story/${story.id}/act`, { pageId, custom: 'x'.repeat(281) })).status).toBe(400);
@@ -104,7 +104,7 @@ describe('public API', () => {
   });
 
   it('refuses actions on an ended journey', async () => {
-    const { body: story } = await begin('lab-rewind-realm');
+    const { body: story } = await begin('lady-historia');
     const root = story.pages[story.currentPageId];
     fake.enqueue(samplePage({ ending: { type: 'canon', title: 'The first domino' } }));
     const end = await call('POST', `/api/story/${story.id}/act`, { pageId: root.id, choiceId: root.choices[0].id });
@@ -113,7 +113,7 @@ describe('public API', () => {
   });
 
   it('lets only one page be written per story at a time', async () => {
-    const { body: story } = await begin('world-fraktalia');
+    const { body: story } = await begin('architectus');
     const root = story.pages[story.currentPageId];
     fake.setDelay(300);
     const [a, b] = await Promise.all([

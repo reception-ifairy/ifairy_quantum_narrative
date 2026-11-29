@@ -54,10 +54,21 @@ export interface LintInput {
   ending: { type: string; title: string } | null;
 }
 
-/** Hard problems get one repair round; everything else is normalised by the page builder. */
-export function lintPage(p: LintInput, depth: number): string[] {
+/** Phrases of the year profile found in a page, matched as whole words. */
+export function avoidedPhrases(text: string, avoid: string[]): string[] {
+  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return avoid.filter((ph) => ph.trim() && new RegExp(`(?<![\\p{L}])${esc(ph.trim())}(?![\\p{L}])`, 'iu').test(text));
+}
+
+/**
+ * Hard problems get one repair round; everything else is normalised by the page builder. `avoid` is
+ * the school year's list of words a mentor never uses (curriculum year profile).
+ */
+export function lintPage(p: LintInput, depth: number, avoid: string[] = []): string[] {
   const issues: string[] = [];
   const text = [p.narration, p.narrator_aside, p.free_form_prompt, ...p.choices.map((c) => c.label), p.ending?.title ?? ''].join('\n');
+  const avoided = avoidedPhrases(text, avoid);
+  if (avoided.length) issues.push(`For this school year, never use: ${avoided.map((a) => `"${a}"`).join(', ')}. Say specifically what the explorer did instead.`);
   const banned = text.match(BANNED_RE);
   if (banned) issues.push(`"${banned[0]}" may not appear in the iFairy Universe (canon lock: the only forces are Logos, Mythos, Gnosis, Phantasia and If-AI).`);
   if (ASKS_PERSONAL.test(text)) issues.push('Never ask the player for personal details.');

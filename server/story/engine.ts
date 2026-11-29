@@ -42,7 +42,7 @@ export async function probeStoryModel(): Promise<{ text: string; model: string; 
       max_tokens: 2000,
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
-      messages: [{ role: 'user', content: 'You are IGNIS, the winged cyber-grimoire who guides young explorers through the iFairy Quantum Edu-Verse. Announce in one cheerful sentence that the portals are open.' }],
+      messages: [{ role: 'user', content: 'You are a mentor of the iFairy Academy, a cybermagical school where iFairies teach young explorers. Announce in one cheerful sentence that the portals are open.' }],
       output_config: { effort: 'low', format: betaZodOutputFormat(z.object({ line: z.string() })) },
     });
     return { text: res.parsed_output?.line ?? '(empty)', model: res.model, ms: Date.now() - t0 };

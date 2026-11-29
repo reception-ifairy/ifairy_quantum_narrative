@@ -9,10 +9,11 @@ import { SEGMENTS } from '../../shared/gm';
 import { TimelineMap } from '../components/TimelineMap';
 import { ComicBurst, Equalizer, RuneLoader, StringLights } from '../components/Effects';
 import { api, rememberRun } from '../api';
-import { coverStyle, endingOf, KIND, PHASE, TEXT } from '../meta';
+import { coverStyle, endingOf, KIND, PHASE, TEXT, YEAR_LABEL } from '../meta';
 import { useArt } from '../artkit';
 import { Badge, Button, IconButton, Kbd, Meter, Sheet, SnowToggle, cx, useToast } from '../ui';
 import type { Choice, ChoiceKind, LoreRef, Mood, Page, PublicConfig, PublicStory } from '../../shared/types';
+import type { AdventureCard } from '../../shared/universe';
 
 const KIND_ICON: Record<ChoiceKind | 'custom', typeof Brain> = {
   logos: Brain,
@@ -27,9 +28,36 @@ const SFX: Record<ChoiceKind | 'custom', string> = {
   logos: 'CLICK!', mythos: 'ONCE…', gnosis: 'AWW!', phantasia: 'SPARK!', custom: 'POOF!',
 };
 
-/** IGNIS, the winged cyber-grimoire, narrates every world of the Edu-Verse. */
-function Narrator({ isTalking, mood, size, sparks }: { isTalking: boolean; mood: Mood; size: number; sparks?: boolean }) {
-  return <SVGCharacter isTalking={isTalking} mood={mood} size={size} sparks={sparks} />;
+/**
+ * The mentor narrates the journey: their painted portrait from the art kit, or a glowing medallion in
+ * their card's colour. IGNIS stands in only for stories without a mentor card.
+ */
+function Narrator({ isTalking, mood, size, sparks, mentor }: { isTalking: boolean; mood: Mood; size: number; sparks?: boolean; mentor?: AdventureCard }) {
+  const art = useArt();
+  if (!mentor) return <SVGCharacter isTalking={isTalking} mood={mood} size={size} sparks={sparks} />;
+  const portrait = art.src(`portrait-${mentor.id}`);
+  const color = `hsl(${mentor.hue} 85% 62%)`;
+  return (
+    <motion.div
+      className="relative grid place-items-center"
+      style={{ width: size, height: size }}
+      animate={isTalking ? { y: [0, -4, 0], rotate: [0, -2, 2, 0] } : { y: [0, -3, 0] }}
+      transition={{ duration: isTalking ? 0.9 : 4, repeat: Infinity, ease: 'easeInOut' }}
+      role="img"
+      aria-label={`${mentor.mentor.name} looks ${mood}`}
+    >
+      {portrait ? (
+        <img src={portrait} alt="" className="w-full h-full object-contain drop-shadow-[0_10px_18px_rgba(0,0,0,0.45)]" />
+      ) : (
+        <span
+          className="grid place-items-center w-full h-full rounded-full border-[3px] border-outline shadow-[0_4px_0_var(--color-outline)]"
+          style={{ ...coverStyle(mentor.hue), boxShadow: `0 0 ${isTalking ? 28 : 14}px -2px ${color}`, fontSize: size * 0.45 }}
+        >
+          {mentor.emoji}
+        </span>
+      )}
+    </motion.div>
+  );
 }
 
 /** The explorer's Field Guide: every translation home earned along the path to this page, oldest first. */
@@ -242,7 +270,7 @@ export function StoryScreen({ storyId }: { storyId: string }) {
     }
   };
 
-  /** The Seven Worlds: the next stage opens as a new story with this one's bonds, facts and items. */
+  /** A course: the next unit opens as a new story with this one's bonds, facts and items. */
   const nextChapter = async () => {
     if (!story) return;
     setBusy(true);
@@ -405,7 +433,7 @@ export function StoryScreen({ storyId }: { storyId: string }) {
       {/* Top bar */}
       <header className="sticky top-0 z-30 bg-[#3a2619] border-b-[3px] border-outline shadow-[0_6px_0_#00000033]">
         <div className="mx-auto max-w-6xl h-16 px-4 sm:px-6 flex items-center gap-3">
-          <IconButton label="Back to the worlds" onClick={() => (location.hash = '/')}>
+          <IconButton label="Back to the Academy" onClick={() => (location.hash = '/')}>
             <ArrowLeft size={18} />
           </IconButton>
           <span
@@ -416,7 +444,7 @@ export function StoryScreen({ storyId }: { storyId: string }) {
           </span>
           <div className="min-w-0">
             <div className="font-serif font-bold text-lg truncate leading-tight">{head?.title[story.lang] ?? '…'}</div>
-            <div className="font-mono text-[11px] text-faint">#{story.timeline} · {story.heroName}</div>
+            <div className="font-mono text-[11px] text-faint truncate">{story.unit ? `${YEAR_LABEL[story.unit.year] ?? story.unit.year} · ${story.unit.title}${story.mode === 'homework' ? ' · homework' : ''} · ` : ''}#{story.timeline} · {story.heroName}</div>
           </div>
           <div className="hidden lg:grid gap-5 ml-auto mr-4 grid-cols-3 w-[340px]">{stats}</div>
           <div className="flex items-center gap-1 ml-auto lg:ml-0">
@@ -448,10 +476,10 @@ export function StoryScreen({ storyId }: { storyId: string }) {
 
           <div className="hidden lg:flex gap-5 items-start pt-2">
             <div className="shrink-0 -my-2">
-              <Narrator isTalking={busy || !done} mood={ignisMood} size={config?.image ? 96 : 130} />
+              <Narrator isTalking={busy || !done} mood={ignisMood} size={config?.image ? 96 : 130} mentor={head} />
             </div>
             <div className="bubble min-w-0 flex-1 px-4 py-3 mt-2">
-              <div className="eyebrow mb-1 !text-[#9c7f62]">{TEXT.narrator} · {busy ? 'writing' : 'aside'}</div>
+              <div className="eyebrow mb-1 !text-[#9c7f62]">{head?.mentor.name ?? TEXT.narrator} · {busy ? 'writing' : 'aside'}</div>
               <AnimatePresence mode="wait">
                 <motion.p
                   key={busy ? 'busy' : page.id}
@@ -573,13 +601,13 @@ export function StoryScreen({ storyId }: { storyId: string }) {
               {page.safety?.distress && (
                 // Shown whenever the player's own words sounded upset, whatever the narrator wrote.
                 <div className="card mt-4 p-4 text-sm !bg-[#e8f4ff]" role="note">
-                  <div className="font-serif font-bold">IGNIS hopes you are all right.</div>
+                  <div className="font-serif font-bold">{head?.mentor.name ?? TEXT.narrator} hopes you are all right.</div>
                   <p className="text-muted mt-1">If something real is worrying you, please talk to a trusted adult. In the UK you can contact Childline free and in confidence: call 0800 1111 or visit childline.org.uk.</p>
                 </div>
               )}
 
               <div className="lg:hidden mt-6 flex items-center gap-4">
-                <Narrator isTalking={busy || !done} mood={ignisMood} size={64} sparks={false} />
+                <Narrator isTalking={busy || !done} mood={ignisMood} size={64} sparks={false} mentor={head} />
                 <p className="bubble flex-1 px-3 py-2 font-serif font-medium text-sm leading-snug">{busy ? TEXT.busy : `“${page.quip}”`}</p>
               </div>
 
@@ -629,8 +657,8 @@ export function StoryScreen({ storyId }: { storyId: string }) {
                           <Button onClick={() => jump(parent.id)} disabled={busy}><Undo2 size={16} /> Roll back one page</Button>
                         )}
                         <Button onClick={() => setShowMap(true)}><GitFork size={16} /> Fork from the map</Button>
-                        {story.adventure?.kind === 'world' && story.adventure.order < 7 && (
-                          <Button variant="primary" onClick={nextChapter} disabled={busy}>Continue to Stage {story.adventure.order + 1}</Button>
+                        {story.mode !== 'homework' && story.unit?.next && (
+                          <Button variant="primary" onClick={nextChapter} disabled={busy}>Next unit: {story.unit.next.title}</Button>
                         )}
                         <Button variant="primary" onClick={share}><Share2 size={16} /> Share ending</Button>
                       </div>
@@ -684,7 +712,7 @@ export function StoryScreen({ storyId }: { storyId: string }) {
                             {attachment && (
                               <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} className="flex items-center gap-3 px-3 pt-3">
                                 <img src={attachment.preview} alt="Attached image" className="w-12 h-12 object-cover rounded-lg border-[2.5px] border-outline rotate-[-4deg] shadow-[2px_3px_0_var(--color-outline)]" />
-                                <span className="text-xs text-muted flex-1">Image attached. {TEXT.narrator} will read it: a photo of your homework, or an artefact for the world.</span>
+                                <span className="text-xs text-muted flex-1">Image attached. {head?.mentor.name ?? TEXT.narrator} will read it: a photo of your homework, or an artefact for the realm.</span>
                                 <IconButton label="Remove image" onClick={() => setAttachment(null)}><X size={16} /></IconButton>
                               </motion.div>
                             )}
@@ -768,7 +796,7 @@ export function StoryScreen({ storyId }: { storyId: string }) {
               ))}
             </ol>
           ) : (
-            <p className="text-sm text-faint mb-6">No entries yet. Translate a strange law into the science of our world and IGNIS will write it down here.</p>
+            <p className="text-sm text-faint mb-6">No entries yet. Translate what you discover in the realm into real knowledge and your mentor will write it down here.</p>
           )}
           {page.gm?.state.quest && (
             <>
@@ -825,7 +853,7 @@ export function StoryScreen({ storyId }: { storyId: string }) {
               <div className="eyebrow mb-2">Canon</div>
             </>
           )}
-          <p className="text-sm text-muted mb-4">Passages IGNIS drew on along this path: the world's own page and the iFairy Universe canon.</p>
+          <p className="text-sm text-muted mb-4">Passages your mentor drew on along this path: their own card and the iFairy Universe canon.</p>
           {codex.length ? (
             <ul className="space-y-3">
               {codex.map((l) => (

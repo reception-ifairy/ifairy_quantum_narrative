@@ -5,7 +5,7 @@ import { getConfig, getKey } from '../config';
 import { anthropicClient, describeAnthropicError } from '../providers/anthropic';
 import { pick, StoryError, type PlayerAction } from '../story/engine';
 import { IfairyPageOutput, IFAIRY_ENDINGS, learningOf, resolveLore } from '../story/worlds/ifairy/page';
-import { ifairySystemPrompt } from '../story/worlds/ifairy/prompt';
+import { ifairySystemPrompt, journeyOf } from '../story/worlds/ifairy/prompt';
 import { FORCES, type Page, type Story } from '../../shared/types';
 import type { CanonPassage, NpcCard } from '../../shared/universe';
 import { BAND_LABEL, SEGMENTS, type GmState, type PageGm, type RollRecord } from '../../shared/gm';
@@ -87,7 +87,7 @@ export function gmContext(state: GmState, preRoll: RollRecord | undefined, scree
       const secret = n.secret && !st?.revealed.includes(n.secret.id) ? `, holds secret ${n.secret.id} (trust ${n.secret.trust})` : '';
       return `- ${n.id}: ${n.name}, ${n.role}${regard}${secret}`;
     };
-    const known = dir.npcs.filter((n) => n.tier !== 'ifairy' || state.npcs?.[n.id]?.met);
+    const known = dir.npcs.filter((n) => n.tier !== 'ifairy' || n.assistant || state.npcs?.[n.id]?.met);
     const others = dir.npcs.filter((n) => !known.includes(n));
     lines.push(`NPCs (regard = affinity/trust/respect, -3..3):\n${known.map(npcLine).join('\n')}`);
     if (others.length) lines.push(`Canon iFairies you may bring in (get_npc for their card): ${others.map((n) => `${n.id} (${n.role.split(',')[0]})`).join('; ')}.`);
@@ -141,10 +141,12 @@ export async function runGmTurn(t: GmTurn): Promise<Page> {
   const client = anthropicClient(apiKey);
   const depth = (t.parent?.depth ?? -1) + 1;
   const npcs = snap.npcs ?? [];
+  // The year profile's words to avoid (e.g. "wrong", "easy") are linted like the canon lock.
+  const avoid = snap.curriculum?.[journeyOf(t.story).year]?.profile?.avoidPhrases[t.story.lang] ?? [];
   const ledger = new Ledger({ seed: t.story.gmSecret!.seed, streamBase: t.streamBase, pageId: t.pageId, world: t.world, whitelist: t.whitelist, passages: [...snap.sources, ...t.lore], preRoll: t.preRoll, npcs, depth });
   const messages = t.messages(gmContext(ledger.world.gm, t.preRoll, t.screened, { npcs, due: ledger.due, depth, maxDepth: t.story.maxDepth! }));
   markCache(messages);
-  const system: Anthropic.Beta.BetaTextBlockParam[] = [{ type: 'text', text: ifairySystemPrompt(snap, t.story.lang, t.story.maxDepth!, true), cache_control: { type: 'ephemeral' } }];
+  const system: Anthropic.Beta.BetaTextBlockParam[] = [{ type: 'text', text: ifairySystemPrompt(snap, t.story.lang, t.story.maxDepth!, true, journeyOf(t.story)), cache_control: { type: 'ephemeral' } }];
   const usage = { rounds: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, ms: 0 };
   const t0 = Date.now();
   const deadline = t0 + g.turnBudgetMs;
@@ -154,7 +156,7 @@ export async function runGmTurn(t: GmTurn): Promise<Page> {
 
   for (let round = 1; ; round++) {
     const remaining = deadline - Date.now();
-    if (remaining < FLOOR_MS) throw new StoryError('IGNIS took too long to write this page. Try again.', 502);
+    if (remaining < FLOOR_MS) throw new StoryError('Your mentor took too long to write this page. Try again.', 502);
     const last = forceLast || round >= g.maxRounds || remaining < LAST_ROUND_MS;
     let res;
     try {
@@ -177,7 +179,7 @@ export async function runGmTurn(t: GmTurn): Promise<Page> {
     usage.output += res.usage.output_tokens;
     usage.cacheRead += res.usage.cache_read_input_tokens ?? 0;
     usage.cacheWrite += res.usage.cache_creation_input_tokens ?? 0;
-    if (res.stop_reason === 'refusal') throw new StoryError('IGNIS could not write that page. Try another path, Young Explorer.', 422);
+    if (res.stop_reason === 'refusal') throw new StoryError('Your mentor could not write that page. Try another path, Young Explorer.', 422);
     if (res.stop_reason === 'max_tokens') throw new StoryError('The page came back smudged. Try again.', 502);
     messages.push({ role: 'assistant', content: res.content as Anthropic.Beta.BetaContentBlockParam[] });
 
@@ -197,7 +199,7 @@ export async function runGmTurn(t: GmTurn): Promise<Page> {
       forceLast = true;
       continue;
     }
-    const issues = lintPage(page, depth);
+    const issues = lintPage(page, depth, avoid);
     const quest = ledger.world.gm.quest;
     if (quest?.length) {
       const climaxDone = quest.some((n) => n.climax && n.status !== 'active' && n.status !== 'locked');
@@ -208,7 +210,7 @@ export async function runGmTurn(t: GmTurn): Promise<Page> {
     if (!issues.length && judged && deadline - Date.now() > FLOOR_MS) {
       const verdict = await judgePage(client, page, Math.min(15_000, deadline - Date.now() - FLOOR_MS));
       if (verdict) {
-        if (repaired) throw new StoryError('IGNIS could not write that page. Try another path, Young Explorer.', 422);
+        if (repaired) throw new StoryError('Your mentor could not write that page. Try another path, Young Explorer.', 422);
         issues.push(`Content review: ${verdict}`);
       }
     }
@@ -219,7 +221,7 @@ export async function runGmTurn(t: GmTurn): Promise<Page> {
       continue;
     }
     if (issues.some((i) => /may not appear|personal details/.test(i))) {
-      throw new StoryError('IGNIS could not write that page. Try another path, Young Explorer.', 422);
+      throw new StoryError('Your mentor could not write that page. Try another path, Young Explorer.', 422);
     }
     out = page;
     break;

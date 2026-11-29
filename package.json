@@ -1,7 +1,7 @@
 {
   "name": "ifairy-quantum-narrative",
   "private": true,
-  "version": "6.0.0",
+  "version": "7.0.0",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
@@ -12,8 +12,10 @@
     "lint": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "check": "tsc --noEmit && vitest run && npm run build",
-    "eval:gm": "tsx evals/gm/run.ts"
+    "check": "tsc --noEmit && tsx scripts/cards/check.ts && vitest run && npm run build",
+    "eval:gm": "tsx evals/gm/run.ts",
+    "cards:check": "tsx scripts/cards/check.ts",
+    "cards:forge": "tsx scripts/cards/forge.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.135.0",

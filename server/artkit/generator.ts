@@ -5,7 +5,7 @@ import { ModalityUnavailable } from '../media';
 import { StoryError } from '../story/engine';
 import { composePrompt } from './planner';
 import { getKit, removeArtFile, saveKit, updateAsset, writeArtFile } from './store';
-import { ART_SLOTS, getSlot } from '../../shared/artkit';
+import { allSlots, getSlot } from './slots';
 
 /** Images rendered at once. OpenAI image calls are slow, so a little parallelism helps without hammering limits. */
 const CONCURRENCY = 3;
@@ -21,7 +21,7 @@ export function startGeneration(slotIds?: string[]) {
   const apiKey = getKey('openai');
   if (!apiKey) throw new ModalityUnavailable('No OpenAI API key configured. Add one in the admin panel.');
 
-  const slots = (slotIds?.length ? slotIds : ART_SLOTS.map((s) => s.id)).map((id) => getSlot(id)).filter((s) => !!s);
+  const slots = (slotIds?.length ? slotIds : allSlots().map((s) => s.id)).map((id) => getSlot(id)).filter((s) => !!s);
   if (!slots.length) throw new StoryError('No known slots to render.', 400);
 
   const assets = { ...kit.assets };
@@ -55,7 +55,7 @@ export function publishKit() {
   const kit = getKit();
   const assets: Record<string, string> = {};
   const alt: Record<string, string> = {};
-  for (const s of ART_SLOTS) {
+  for (const s of allSlots()) {
     const a = kit.assets[s.id];
     if (a?.status === 'done' && a.url) {
       assets[s.id] = a.url;

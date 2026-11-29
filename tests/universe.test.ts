@@ -10,38 +10,30 @@ delete process.env.UNIVERSE_API_KEY;
 
 const config = await import('../server/config');
 const { searchCanonSafe, universe } = await import('../server/universe/client');
-const { premiseOf, splitChecklist, syncCatalogue } = await import('../server/universe/catalogue');
+const { mentorPage, splitChecklist, syncCatalogue } = await import('../server/universe/catalogue');
 const { getSnapshot, listCards } = await import('../server/universe/store');
 const { buildLoreQuery, whitelistFor } = await import('../server/universe/terms');
-const { SEEDS } = await import('../server/universe/seeds');
+const { loadCards } = await import('../server/cards/registry');
+const { CURRICULUM_VERSION, unitId } = await import('./fakeCurriculum');
 
 config.saveConfig({ ...config.getConfig(), keys: { universe: UNIVERSE_KEY }, universe: { enabled: true, url: fake.url, grant: 'if-ai' } });
 afterAll(() => fake.close());
 
-describe('the Edu-Verse catalogue', () => {
-  it('holds the Seven Worlds in stage order, six labs and the Homework Portal', () => {
-    const worlds = SEEDS.filter((s) => s.kind === 'world');
-    expect(worlds.map((s) => s.title.en)).toEqual(['BleepWorld', 'Loopia', 'Textosfera', 'Probabilion', 'Narramagia', 'Fraktalia', 'Sympathos']);
-    expect(worlds.map((s) => s.order)).toEqual([1, 2, 3, 4, 5, 6, 7]);
-    expect(SEEDS.filter((s) => s.kind === 'lab')).toHaveLength(6);
-    expect(SEEDS.filter((s) => s.kind === 'homework').map((s) => s.structure)).toEqual(['homework']);
-    expect(new Set(SEEDS.map((s) => s.id)).size).toBe(SEEDS.length);
+const { cards } = loadCards();
+
+describe('the Academy catalogue', () => {
+  it('has one valid mentor card per subject in the repo', () => {
+    expect(cards.length).toBeGreaterThanOrEqual(12);
+    expect(new Set(cards.map((c) => c.subject)).size).toBe(cards.length);
+    expect(cards.map((c) => c.subject)).toEqual(expect.arrayContaining(['mathematics', 'english', 'science']));
   });
 
-  it('gives every world a law, a translation home, outcomes, bilingual titles and canon lore terms', () => {
-    for (const s of SEEDS) {
-      expect(s.law.length).toBeGreaterThan(20);
-      expect(s.translation.length).toBeGreaterThan(20);
-      expect(s.outcomes.length).toBeGreaterThan(0);
-      expect(s.title.pl && s.tagline.pl && s.title.en && s.tagline.en).toBeTruthy();
-      // Lore lookups only ever send whitelisted canon terms.
-      const whitelist = whitelistFor({ cast: s.cast, loreTerms: s.loreTerms });
-      expect(s.loreTerms.every((t) => whitelist.includes(t))).toBe(true);
-      // Every authored secret belongs to someone in the cast.
-      for (const sec of s.secrets ?? []) expect(s.cast).toContain(sec.npc);
-    }
-    expect(premiseOf(SEEDS[0])).toMatch(/^Dominant law: The Principle of Utter Chaos/);
-    expect(premiseOf(SEEDS[0])).toContain('Translation to our world:');
+  it("composes the mentor's own page from the card", () => {
+    const rachmus = cards.find((c) => c.id === 'sir-kelvin-rachmus')!;
+    const page = mentorPage(rachmus);
+    expect(page).toMatch(/^Sir Kelvin Rachmus, .*: the iFairy Academy mentor of Mathematics\./);
+    expect(page).toContain(`Realm: ${rachmus.domain.name.en}.`);
+    expect(page).toContain(rachmus.assistants[0].name);
   });
 
   it('splits the consistency checklist into its ten rules', () => {
@@ -52,56 +44,79 @@ describe('the Edu-Verse catalogue', () => {
 });
 
 describe('sync', () => {
-  it('freezes every world into a snapshot with the canon it is told in', async () => {
+  it('freezes every mentor with their curriculum and the canon they teach in', async () => {
     const cat = await syncCatalogue();
     expect(cat.canonVersion).toBe('2.2.0-EN');
-    expect(cat.report.filter((r) => r.status === 'new')).toHaveLength(14);
     expect(cat.report.filter((r) => r.status === 'failed')).toHaveLength(0);
+    expect(cat.report.filter((r) => r.status === 'new')).toHaveLength(cards.length);
 
-    const cards = listCards();
-    expect(cards).toHaveLength(14);
-    expect(cards.map((c) => c.kind).slice(0, 8)).toEqual(['world', 'world', 'world', 'world', 'world', 'world', 'world', 'lab']);
-    expect(cards.at(-1)!.id).toBe('homework-portal');
-    expect(cards[0]).not.toHaveProperty('premise');
+    const list = listCards();
+    expect(list).toHaveLength(cards.length);
+    // Subject-dictionary order: mathematics first, then English.
+    expect(list.slice(0, 2).map((c) => c.id)).toEqual(['sir-kelvin-rachmus', 'profesor-verbatim']);
+    expect(list[0]).toMatchObject({ kind: 'mentor', order: 1, title: { en: 'Sir Kelvin Rachmus' }, mentor: { subject: 'mathematics', subjectLabel: { en: 'Mathematics' } } });
+    expect(list[0].units.Y3!.map((u) => u.unitId)).toEqual([unitId('mathematics', 'Y3', 1), unitId('mathematics', 'Y3', 2), unitId('mathematics', 'Y3', 3)]);
+    // The home screen card carries no prompt material.
+    expect(list[0]).not.toHaveProperty('card');
+    expect(list[0]).not.toHaveProperty('curriculum');
 
-    const snap = getSnapshot('world-loopia')!;
-    expect(snap.premise).toMatch(/^Dominant law: Time operates in repeating, modifiable loops/);
+    const snap = getSnapshot('profesor-verbatim')!;
+    expect(snap.curriculumVersion).toBe(CURRICULUM_VERSION);
+    expect(Object.keys(snap.curriculum)).toEqual(['Y1', 'Y2', 'Y3', 'Y4', 'Y5', 'Y6']);
+    expect(snap.curriculum.Y4!.profile).toMatchObject({ year: 'Y4', level: 2, avoidPhrases: { en: ['wrong', 'easy', 'well done'] } });
+    expect(snap.curriculum.Y4!.units[0].objectives).toEqual([{ loCode: 'LO-Y4-1', statement: 'Pupils should be taught english idea 1.' }]);
     expect(snap.checklist).toHaveLength(10);
-    expect(snap.sources[0]).toMatchObject({ handle: 'C1', ref: 'EDUVERSE:world-loopia', title: 'Quantum Edu-Verse: Loopia' });
+    expect(snap.sources[0]).toMatchObject({ handle: 'C1', ref: 'ACADEMY:profesor-verbatim', title: 'iFairy Academy: Profesor Verbatim' });
     expect(snap.sources.map((s) => s.ref)).toContain('REF:NARRATIVE_STYLE:safety:privacy_rule');
-    expect(snap.sources.map((s) => s.ref)).toContain('REF:SPECIES_IFAIRY:canonical_volume/books/BOOK_10B_PHYSIOLOGY_AND_NATURE/chapters/CH_10B_01_PHYSICAL_FORM/sections/SEC_10B_01_06_visual_identity_and_gender_neutrality');
-    // The canon narrator's own persona is not part of the Edu-Verse: IGNIS narrates.
+    // The canon narrator's own persona is not part of the Academy: the mentor narrates.
     expect(snap.sources.map((s) => s.ref)).not.toContain('REF:NARRATIVE_STYLE:narrator');
+    // Assistants are iFairy NPCs (with their secrets), next to the canon Tinkermasters.
+    const assistants = snap.npcs!.filter((n) => n.role.includes('assistant to Profesor Verbatim'));
+    expect(assistants.length).toBe(snap.card.assistants.length);
+    expect(assistants.every((n) => n.tier === 'ifairy')).toBe(true);
+    expect(assistants.some((n) => n.secret)).toBe(true);
+    expect(snap.npcs!.map((n) => n.name)).toContain('Axioma');
     expect(snap.imageLock?.text).toMatch(/^SUBJECT SPECIES RULE/);
-    expect(snap.version).toMatch(/^2\.2\.0-EN#[0-9a-f]{8}$/);
+    expect(snap.version).toMatch(/^2\.2\.0-EN\+cv123456#[0-9a-f]{8}$/);
   });
 
-  it('is stable: unchanged canon keeps the version, a canon edit makes a new one', async () => {
-    const before = getSnapshot('world-textosfera')!.version;
-    expect((await syncCatalogue()).report.find((r) => r.id === 'world-textosfera')!.status).toBe('unchanged');
+  it('is stable: unchanged inputs keep the version, a canon edit makes a new one', async () => {
+    const before = getSnapshot('lumina')!.version;
+    expect((await syncCatalogue()).report.find((r) => r.id === 'lumina')!.status).toBe('unchanged');
     fake.setRef('REF:NARRATIVE_STYLE:safety', { text: 'Canon text of REF:NARRATIVE_STYLE:safety, revised.' });
-    const row = (await syncCatalogue()).report.find((r) => r.id === 'world-textosfera')!;
+    const row = (await syncCatalogue()).report.find((r) => r.id === 'lumina')!;
     expect(row.status).toBe('changed');
     expect(row.version).not.toBe(before);
   });
 
   it('fails closed when a canon REF lands on another node, keeping the last good snapshots', async () => {
-    const good = getSnapshot('world-sympathos')!.version;
+    const good = getSnapshot('virtuoso')!.version;
     fake.setRef('REF:FOUNDATIONS:CANON_LOCK', { id: 'FOUNDATIONS:/cross_references' });
     await expect(syncCatalogue()).rejects.toThrow(/expected FOUNDATIONS:\/CANON_LOCK/);
-    expect(getSnapshot('world-sympathos')!.version).toBe(good);
+    expect(getSnapshot('virtuoso')!.version).toBe(good);
     fake.setRef('REF:FOUNDATIONS:CANON_LOCK', { id: 'FOUNDATIONS:/CANON_LOCK' });
   });
 
-  it('serves no snapshot from a catalogue synced before the Edu-Verse', async () => {
+  it('keeps each mentor\'s last snapshot when the curriculum is down, and says why', async () => {
+    const good = getSnapshot('technotron')!.version;
+    fake.setCurriculumDown(true);
+    const cat = await syncCatalogue();
+    fake.setCurriculumDown(false);
+    const row = cat.report.find((r) => r.id === 'technotron')!;
+    expect(row.status).toBe('failed');
+    expect(row.detail).toMatch(/Curriculum error 503|curriculum/i);
+    expect(getSnapshot('technotron')!.version).toBe(good);
+  });
+
+  it('serves no snapshot of a retired Edu-Verse world', async () => {
     const { writeCatalogue, getCatalogue } = await import('../server/universe/store');
     const cat = getCatalogue()!;
-    const old = { ...cat, adventures: { ...cat.adventures, 'saga-1': { ...cat.adventures['world-loopia'], file: 'saga-1@00000000.json' } } };
+    const old = { ...cat, adventures: { ...cat.adventures, 'world-loopia': { ...cat.adventures.lumina, file: 'world-loopia@00000000.json' } } };
     fs.mkdirSync(path.join(process.env.DATA_DIR!, 'universe', 'snapshots'), { recursive: true });
-    fs.writeFileSync(path.join(process.env.DATA_DIR!, 'universe', 'snapshots', 'saga-1@00000000.json'), JSON.stringify({ id: 'saga-1', kind: 'saga', order: 1 }));
+    fs.writeFileSync(path.join(process.env.DATA_DIR!, 'universe', 'snapshots', 'world-loopia@00000000.json'), JSON.stringify({ id: 'world-loopia', kind: 'world', order: 2 }));
     writeCatalogue(old);
-    expect(getSnapshot('saga-1')).toBeNull();
-    expect(listCards().map((c) => c.id)).not.toContain('saga-1');
+    expect(getSnapshot('world-loopia')).toBeNull();
+    expect(listCards().map((c) => c.id)).not.toContain('world-loopia');
     writeCatalogue(cat);
   });
 });
@@ -133,7 +148,7 @@ describe('client', () => {
 
 describe('lore queries', () => {
   it('are built only from canon terms, never from what the player typed', () => {
-    const snap = getSnapshot('world-probabilion')!;
+    const snap = getSnapshot('architectus')!;
     const whitelist = whitelistFor(snap);
     const typed = 'my name is Tom 07123456789, I live at 12 Oak Road. Take me to the Golden City and the Złote Miasto Nexus!';
     const terms = buildLoreQuery(snap, null, typed);
@@ -144,12 +159,13 @@ describe('lore queries', () => {
     expect(terms.length).toBeLessThanOrEqual(8);
   });
 
-  it('follow the scene of the previous page and the world anchors', () => {
-    const snap = getSnapshot('world-probabilion')!;
-    const parent = { scene: { location: 'The Seedfield', present: ['Professor Maybe', 'a stranger called Bob'] } } as any;
+  it('follow the scene of the previous page and the lore anchors', () => {
+    const snap = getSnapshot('sir-kelvin-rachmus')!;
+    const assistant = snap.card.assistants[0].name;
+    const parent = { scene: { location: snap.card.domain.name.en, present: [assistant, 'a stranger called Bob'] } } as any;
     const terms = buildLoreQuery(snap, parent, 'I look around');
-    expect(terms).toEqual(expect.arrayContaining(['Seedfield', 'Professor Maybe', 'Logos']));
-    expect(buildLoreQuery(snap, null, '')).toEqual(['Logos', 'Etherium']);
+    expect(terms).toEqual(expect.arrayContaining([assistant, snap.card.domain.name.en, 'cybermagic']));
+    expect(buildLoreQuery(snap, null, '')).toEqual(['cybermagic', 'Tinkermasters', 'Narrative Portals']);
     expect(terms.join(' ')).not.toMatch(/Bob/);
   });
 });
